@@ -164,6 +164,11 @@
     .shift-text { width: 100%; min-height: 260px; font-size: 15px; line-height: 1.6; padding: 12px;
       border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; }
     .shift-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+    .shift-bot { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+    .shift-bot-head { font-weight: 700; margin-bottom: 4px; }
+    .shift-bot summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .shift-bot .setup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+    .shift-bot .setup-row select { font-size: 15px; padding: 6px 4px; max-width: 100%; }
     .sim-frame { font-weight: 700; white-space: nowrap; }
     .sim-frame .ng { color: var(--over); }
 
@@ -470,6 +475,17 @@
         <button class="btn" id="shCopy">文章をコピー</button>
         <button class="btn ghost" id="shLine">LINEで送る</button>
         <button class="btn ghost" id="shSelect">全選択</button>
+      </div>
+      <div id="shBot" style="display:none" class="shift-bot">
+        <div class="shift-bot-head">Botでグループに送る</div>
+        <div id="shBotTarget" class="hint"></div>
+        <div class="shift-actions" id="shBotActions"></div>
+        <div class="save-msg" id="shBotMsg"></div>
+        <details id="shBotSetup">
+          <summary>送信先グループの設定（管理者）</summary>
+          <div class="hint">候補に出るのは、LINE記録ボット（キムフーズ_記録係）を招待し、記録ボットのスプレッドシート「グループマスター」の「シフト送信」列を <b>ON</b> にしたグループだけです（取引先などのグループに誤って送らないため）。日本語（全員分）は社内の日本人スタッフのグループにだけ設定してください。言語ごとに送り先を選んで「保存」してください。保存のときに、botがそのグループに入っているかを確かめます（何も送りません）。</div>
+          <div id="shBotSetupRows"></div>
+        </details>
       </div>
       <div class="hint">PCではLINEのログイン画面が出ることがあるので「文章をコピー」が確実です。コピーできない端末では「全選択」を押してから長押しでコピーしてください。</div>
       <div class="save-msg" id="shCopyMsg"></div>
@@ -821,7 +837,7 @@
       if (btn.dataset.screen === 'dash') loadDashboard();   // 開くたび最新を再取得
       if (btn.dataset.screen === 'input') loadLogList();
       if (btn.dataset.screen === 'member') loadMemberList();
-      if (btn.dataset.screen === 'shift') loadShift();
+      if (btn.dataset.screen === 'shift') loadShift().then(() => { if (!LINE_SETUP) loadLineSetup(); });
       if (btn.dataset.screen === 'vacation') loadVacations();
       if (btn.dataset.screen === 'users') loadUsers();
       if (btn.dataset.screen === 'audit') loadAudit();
@@ -1351,7 +1367,8 @@
         date: (m, d, w) => `${m}/${d}(${w})`,
         cell: (s, e, dur) => `${s}〜${e}＋休憩（実働${dur}まで）`,
         total: (h) => `7日合計 最大${h}`,
-        totals: '7日合計'
+        totals: '7日合計',
+        fix: '【訂正】'
       },
       ne: {
         label: 'ネパール語', native: 'नेपाली', nat: ['ネパール'],
@@ -1370,7 +1387,8 @@
         date: (m, d, w) => `${m}/${d} (${w})`,
         cell: (s, e, dur) => `${s} - ${e} + ब्रेक (बढीमा ${dur} काम)`,
         total: (h) => `7 दिनको जम्मा अधिकतम ${h}`,
-        totals: '7 दिनको जम्मा'
+        totals: '7 दिनको जम्मा',
+        fix: '【सच्याइएको】'
       },
       my: {
         label: 'ミャンマー語', native: 'မြန်မာ', nat: ['ミャンマー'],
@@ -1389,7 +1407,8 @@
         date: (m, d, w) => `${m}/${d} (${w})`,
         cell: (s, e, dur) => `${s} - ${e} + နားချိန် (အလုပ် အများဆုံး ${dur})`,
         total: (h) => `7 ရက် စုစုပေါင်း အများဆုံး ${h}`,
-        totals: '7 ရက် စုစုပေါင်း'
+        totals: '7 ရက် စုစုပေါင်း',
+        fix: '【ပြင်ဆင်ချက်】'
       },
       en: {
         label: '英語', native: 'English', nat: [],
@@ -1408,7 +1427,8 @@
         date: (m, d, w) => `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1]} ${d} (${w})`,
         cell: (s, e, dur) => `${s} - ${e} + break (max ${dur} of work)`,
         total: (h) => `7-day total: max ${h}`,
-        totals: '7-day total'
+        totals: '7-day total',
+        fix: '[Correction]'
       }
     };
     // シートの「言語」欄（日本語名 or コード）→ 言語コード。知らない値は ''。
@@ -1620,6 +1640,7 @@
       }
       $('#shText').value = formatShiftText(rows, baseEd, code, $('#shMode').value);
       $('#shCopyMsg').textContent = '';
+      if (LINE_SETUP) renderLineBot();
       // LINE の共有画面は長い本文を途中で切ることがあるので、長いときはボタンを止めてコピーを案内する
       const tooLong = lineUrlTooLong($('#shText').value);
       $('#shLine').disabled = tooLong;
@@ -1643,6 +1664,131 @@
       }
       msg.className = 'save-msg ' + (ok ? 'ok' : 'over');
       msg.textContent = ok ? 'コピーしました。LINEに貼り付けてください。' : 'コピーできませんでした。「全選択」を押してから、文章を長押ししてコピーしてください。';
+    }
+
+    // ====== Botでグループに送る（管理者のみ） ======
+    // 本番の会社では実際に送る。テスト用の会社（zz-test-…）では LINE に「送れる形か」を確かめるだけで送らない。
+    let LINE_SETUP = null;      // {mode:'send'|'dry'|'', groups:[{id,name}], targets:{lang:{id,name}}}
+    let LINE_CONFIRM = false;   // 送信ボタンを1回押して確認待ちの状態
+    let LINE_RETRY = null;      // {text, key} 送り直しのときに同じ再送防止キーを使う
+    function uuid4() {
+      if (window.crypto && crypto.getRandomValues) {
+        const b = new Uint8Array(16); crypto.getRandomValues(b);
+        b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+        const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+        return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+    }
+    async function loadLineSetup() {
+      if (!isAdmin()) { $('#shBot').style.display = 'none'; return; }
+      try { LINE_SETUP = await apiGet('getLineSetup'); }
+      catch (e) { LINE_SETUP = null; $('#shBot').style.display = ''; $('#shBotTarget').textContent = 'Bot送信の設定を読み込めませんでした: ' + e.message; return; }
+      renderLineBot();
+    }
+    function renderLineBot() {
+      const box = $('#shBot');
+      if (!LINE_SETUP || !LINE_SETUP.mode) { box.style.display = 'none'; return; }
+      box.style.display = '';
+      LINE_CONFIRM = false;
+      const code = $('#shLang').value || 'ja';
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const t = LINE_SETUP.targets[code];
+      const dry = LINE_SETUP.mode !== 'send';
+      const last = (LINE_SETUP.last || {})[code];
+      const q = LINE_SETUP.quota;
+      const qLine = q && q.limit ? `今月のLINE送信数：${q.used.toLocaleString()} / ${q.limit.toLocaleString()}通（グループの人数分を数えます）` : '';
+      // Botは全員に一斉に届き取り消せないので、最新のデータ・今日の基準日のときだけ送れる
+      const block = !SHIFT.fresh ? '最新のデータを読み込めていないので、Botでは送れません（「更新」を押してください）。'
+        : SHIFT.base !== todayApi() ? 'Botで送れるのは、基準日が今日のときだけです。' : '';
+      $('#shBotTarget').innerHTML = (dry ? '<b style="color:var(--warn)">【テスト環境】実際には送りません（LINEに送れる形かを確かめるだけ）。</b><br>' : '')
+        + (t ? `${esc(L.label)}の送信先：<b>${esc(t.name || t.id)}</b>` : `${esc(L.label)}の送信先グループが未設定です。下の「送信先グループの設定」で選んでください。`)
+        + (t ? `<br>前回の送信：${last ? `${esc(last.at)}（${esc(last.by || '')}・${last.messages}通）` : 'まだありません'}` : '')
+        + (qLine ? `<br>${qLine}` : '')
+        + (t && block ? `<br><b style="color:var(--over)">${block}</b>` : '');
+      $('#shBotActions').innerHTML = t && !block ? `<button class="btn" id="shBotSend">${dry ? '送信の確認（テスト）' : esc(t.name || 'グループ') + ' にBotで送る'}</button>` : '';
+      $('#shBotMsg').className = 'save-msg'; $('#shBotMsg').textContent = '';
+      const sb = $('#shBotSend'); if (sb) sb.addEventListener('click', onLineSend);
+      // 設定欄：言語ごとに候補から選ぶ
+      const opts = (cur) => '<option value="">（送らない）</option>' + LINE_SETUP.groups.map(g =>
+        `<option value="${escAttr(g.id)}" ${cur === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+      $('#shBotSetupRows').innerHTML = Object.keys(SHIFT_LANGS).map(k => {
+        const cur = LINE_SETUP.targets[k] ? LINE_SETUP.targets[k].id : '';
+        return `<div class="setup-row"><span style="min-width:7em">${esc(SHIFT_LANGS[k].label)}</span>
+          <select data-line-lang="${k}">${opts(cur)}</select>
+          <button class="btn ghost small" data-line-save="${k}">保存</button></div>`;
+      }).join('') + (LINE_SETUP.groups.length ? '' : '<div class="hint">候補のグループがありません。botをグループに招待し、グループマスターの「シフト送信」を ON にすると、ここに出ます。</div>');
+    }
+    $('#shBotSetupRows').addEventListener('click', async (e) => {
+      const lang = e.target.dataset.lineSave; if (!lang) return;
+      const sel = document.querySelector(`select[data-line-lang="${lang}"]`);
+      const msg = $('#shBotMsg');
+      e.target.disabled = true;
+      msg.className = 'save-msg'; msg.textContent = '確かめています…';
+      try {
+        const r = await apiPost({ action: 'setLineTarget', lang, groupId: sel.value });
+        if (r.target) LINE_SETUP.targets[lang] = r.target; else delete LINE_SETUP.targets[lang];
+        const open = $('#shBotSetup').open;
+        renderLineBot(); $('#shBotSetup').open = open;
+        $('#shBotMsg').className = 'save-msg ok';
+        $('#shBotMsg').textContent = r.target ? `${SHIFT_LANGS[lang].label}の送信先を「${r.target.name}」${r.members ? '（' + r.members + '人）' : ''}にしました（botが入っていることを確認済み）。` : `${SHIFT_LANGS[lang].label}の送信先を解除しました。`;
+      } catch (err) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+      finally { e.target.disabled = false; }
+    });
+    // 送信：1回目で確認を出し、2回目（「送信する」）で送る。confirm() は使わない（iOSで後続の処理が止まることがある）。
+    async function onLineSend() {
+      const code = $('#shLang').value || 'ja';
+      const t = LINE_SETUP && LINE_SETUP.targets[code];
+      const msg = $('#shBotMsg');
+      const text = $('#shText').value;
+      if (!t || !text) return;
+      if (!confirmShare()) { msg.className = 'save-msg over'; msg.textContent = $('#shCopyMsg').textContent; return; }
+      if (code !== 'ja' && !$('#shOnly').checked) {
+        msg.className = 'save-msg over'; msg.textContent = `「${SHIFT_LANGS[code].label}の人だけにする」を外しているので、他の言語の人も入っています。チェックを入れてから送ってください。`; return;
+      }
+      const last = (LINE_SETUP.last || {})[code];
+      const again = !!(last && String(last.at).indexOf(todayApi()) === 0); // 今日すでに送っている → 訂正として送る
+      const LL = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      if (!LINE_CONFIRM) {
+        LINE_CONFIRM = true;
+        const dry = LINE_SETUP.mode !== 'send';
+        $('#shBotActions').innerHTML = `<span style="align-self:center">${again
+            ? `<b style="color:var(--over)">今日はすでに ${esc(String(last.at).slice(11))} に送っています。</b>訂正として、文章の先頭に「${esc(LL.fix)}」を付けて送ります。<br>` : ''}「${esc(t.name || t.id)}」に${dry ? '（テスト：実際には送らない）' : ''}今の文章を送ります。</span>
+          <button class="btn" id="shBotGo" disabled>送信する</button><button class="btn ghost" id="shBotCancel">やめる</button>`;
+        // 素早い2回タップで確認を読まずに送らないよう、1秒は押せない
+        setTimeout(() => { const g = $('#shBotGo'); if (g) g.disabled = false; }, 1000);
+        $('#shBotGo').addEventListener('click', onLineSend);
+        $('#shBotCancel').addEventListener('click', () => {
+          renderLineBot(); $('#shBotMsg').className = 'save-msg'; $('#shBotMsg').textContent = '送信をやめました（何も送っていません）。';
+        });
+        return;
+      }
+      const go = $('#shBotGo'); if (go) go.disabled = true;
+      const sendText = again ? LL.fix + '\n' + text : text;
+      // 同じ文章の送り直しには同じキーを使う（届いていたら LINE 側が二重送信を弾く）
+      if (!LINE_RETRY || LINE_RETRY.text !== sendText) LINE_RETRY = { text: sendText, key: uuid4() };
+      msg.className = 'save-msg'; msg.textContent = '送信しています…';
+      try {
+        const r = await apiPost({ action: 'sendShiftLine', lang: code, text: sendText, retryKey: LINE_RETRY.key, correction: again });
+        LINE_RETRY = null;
+        if (r.sent) {
+          LINE_SETUP.last = LINE_SETUP.last || {};
+          LINE_SETUP.last[code] = r.last;
+          if (LINE_SETUP.quota) LINE_SETUP.quota.used += (r.cost || 0);
+        }
+        renderLineBot();
+        $('#shBotMsg').className = 'save-msg ok';
+        $('#shBotMsg').textContent = r.sent
+          ? `「${r.groupName}」に送りました（${r.messages}通）。`
+          : `【テスト】LINEに送れる形であることを確認しました（${r.messages}通分）。実際には送っていません。`;
+      } catch (err) {
+        renderLineBot();
+        $('#shBotMsg').className = 'save-msg over';
+        // 送ったかどうか分からない通信エラーは、グループを見てから再送してもらう（二重送信を防ぐ）
+        $('#shBotMsg').textContent = err.message === SAVE_UNKNOWN_MSG
+          ? '送れたかどうか確認できませんでした。LINEのグループに届いているか確かめてから、届いていなければもう一度送ってください（同じ文章なら二重には届きません）。'
+          : 'エラー: ' + err.message;
+      }
     }
 
     // ====== 画面4: メンバー ======
