@@ -146,6 +146,24 @@
     .sim-table th { color: var(--muted); font-size: 12px; }
     .sim-table select { font-size: 16px; padding: 8px 4px; min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
     .sim-table tr.over td { background: var(--over-bg); }
+
+    /* --- 1週間シフト --- */
+    .shift-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; }
+    .shift-table { width: 100%; border-collapse: collapse; background: #fff; min-width: 760px; }
+    .shift-table th, .shift-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+    .shift-table th { background: #f9fafb; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .shift-table td.nm { text-align: left; font-weight: 700; white-space: nowrap; position: -webkit-sticky; position: sticky; left: 0; background: #fff; }
+    .shift-table td .h { font-size: 16px; font-weight: 700; }
+    .shift-table td .t { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .shift-table td.off { color: var(--over); font-weight: 700; background: var(--over-bg); }
+    .shift-table td.short .h { color: var(--warn); }
+    .shift-table td.today0 { color: var(--over); background: var(--warn-bg); font-weight: 700; }
+    .shift-period { font-size: 20px; font-weight: 700; margin: 4px 0 2px; }
+    .shift-warn { background: var(--warn-bg); border: 1px solid #f59e0b; color: #92400e; border-radius: 10px; padding: 10px 14px; margin: 8px 0; font-size: 14px; line-height: 1.6; }
+    .shift-warn b { color: #7c2d12; }
+    .shift-text { width: 100%; min-height: 260px; font-size: 15px; line-height: 1.6; padding: 12px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; }
+    .shift-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
     .sim-frame { font-weight: 700; white-space: nowrap; }
     .sim-frame .ng { color: var(--over); }
 
@@ -228,7 +246,7 @@
       /* メニューは画面下に固定のタブバー（よく使う3画面＋その他） */
       nav {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; margin: 0;
-        display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
         background: #111827; border-top: 1px solid #1f2937;
         padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
       }
@@ -326,6 +344,7 @@
       <button data-screen="dash" class="active"><span class="lf">ダッシュボード</span><span class="ls">ホーム</span></button>
       <button data-screen="input"><span class="lf">打刻入力</span><span class="ls">打刻</span></button>
       <button data-screen="detail"><span class="lf">スタッフ詳細</span><span class="ls">詳細</span></button>
+      <button data-screen="shift"><span class="lf">1週間シフト</span><span class="ls">シフト</span></button>
       <button data-screen="member" class="nav-sub">メンバー</button>
       <button data-screen="vacation" class="nav-sub">長期休業</button>
       <button data-screen="users" class="nav-sub" id="navUsers" style="display:none">ユーザー</button>
@@ -417,6 +436,47 @@
       <div class="hint">各行は「その日を起算日とする直後7日間」の実績。判定＝連続7日28時間ルール。</div>
     </section>
 
+    <!-- ============ 1週間シフト ============ -->
+    <section id="shift" class="screen">
+      <div class="toolbar">
+        <div class="field"><label>基準日（この翌日から7日分）</label><input type="date" id="shToday"></div>
+        <div class="field"><label>言語</label><select id="shLang"></select></div>
+        <div class="field"><label>並べ方</label><select id="shMode">
+          <option value="compact">1人2行（短い）</option><option value="person">人ごと（時間帯つき）</option><option value="day">日ごと（時間帯つき）</option>
+        </select></div>
+        <button class="btn" id="shRefresh">更新</button>
+      </div>
+      <label class="hint" id="shOnlyWrap" style="display:none;align-items:center;gap:6px;margin:0 0 8px">
+        <input type="checkbox" id="shOnly" checked style="min-height:auto;width:18px;height:18px">
+        <span id="shOnlyLabel">この言語の人だけにする</span>
+      </label>
+      <div class="shift-period" id="shPeriod"></div>
+      <div class="hint" id="shAsOf"></div>
+      <div id="shWarn"></div>
+      <div class="hint">
+        各日の時間は「<b>その日だけ働いた場合の上限</b>」（始業7:00・実働。休憩は別で、休憩の分だけ終わりが遅くなります）。
+        前の日に働くと後の日は減るので、<b>毎日この時間を働けるわけではありません</b>。「7日合計」がこの7日間で働ける合計の最大です。<br>
+        表の見方：<b style="color:var(--over)">✕</b>＝出勤不可 ／ <b style="color:var(--warn)">黄色の数字</b>＝4時間未満 ／ 「今日の実績」が<b style="color:var(--over)">赤</b>＝0:00（休みか入力漏れ）
+      </div>
+      <div class="save-msg" id="shMsg"></div>
+      <div class="shift-wrap" id="shTableWrap"><div class="loading">読み込み中…</div></div>
+
+      <h3>共有用の文章</h3>
+      <label class="hint" id="shConfirmWrap" style="display:none;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;color:var(--text)">
+        <input type="checkbox" id="shConfirm" style="min-height:auto;width:20px;height:20px">
+        <span>上の注意（黄色の帯）を確認しました。このまま共有します</span>
+      </label>
+      <div class="shift-actions">
+        <button class="btn" id="shCopy">文章をコピー</button>
+        <button class="btn ghost" id="shLine">LINEで送る</button>
+        <button class="btn ghost" id="shSelect">全選択</button>
+      </div>
+      <div class="hint">PCではLINEのログイン画面が出ることがあるので「文章をコピー」が確実です。コピーできない端末では「全選択」を押してから長押しでコピーしてください。</div>
+      <div class="save-msg" id="shCopyMsg"></div>
+      <div class="hint" id="shLineNote"></div>
+      <textarea class="shift-text" id="shText" readonly></textarea>
+    </section>
+
     <!-- ============ 画面4: メンバー ============ -->
     <section id="member" class="screen">
       <h3>メンバー追加</h3>
@@ -424,6 +484,8 @@
         <div class="field"><label>氏名 <span style="color:var(--over)">*</span></label><input type="text" id="mName" placeholder="例: 山田"></div>
         <div class="field"><label>カード番号</label><input type="text" id="mId" placeholder="空欄で自動採番"></div>
         <div class="field"><label>在留資格</label><input type="text" id="mShikaku" value="留学"></div>
+        <div class="field"><label>国籍</label><input type="text" id="mNat" list="natList" placeholder="例: ネパール" style="width:140px"></div>
+        <div class="field"><label>言語（シフト共有）</label><select id="mLang"></select></div>
         <div class="field"><label>上限(時間/週)</label><input type="number" id="mUpper" value="28" step="0.5" style="width:110px"></div>
         <div class="field"><label>警告(時間/週)</label><input type="number" id="mWarn" value="26" step="0.5" style="width:110px"></div>
         <button class="btn" id="mAdd">追加</button>
@@ -431,6 +493,8 @@
       <div class="save-msg" id="mMsg"></div>
       <div class="hint">監視対象は在留資格「留学」のみ。<b>「留学」の上限は28時間で固定</b>です（40時間は登録できません）。</div>
       <div class="hint">長期休業中の週40時間は「<b>長期休業</b>」タブで期間を登録してください。期間中だけ自動で40時間になり、<b>期間が終われば自動で28時間に戻ります</b>。ここの上限を40にすると日付と関係なくずっと40時間になり、休業明けの超過を見落とします。</div>
+      <datalist id="natList"><option value="ネパール"><option value="ミャンマー"><option value="ベトナム"><option value="インドネシア"><option value="スリランカ"><option value="バングラデシュ"><option value="中国"><option value="フィリピン"><option value="日本"></datalist>
+      <div class="hint">「言語」は1週間シフトを共有するときの言語です。選んだ言語の一覧に、その人が出ます（空欄の人は日本語の一覧にだけ出ます）。</div>
       <h3>メンバー一覧</h3>
       <div id="mList"><div class="loading">読み込み中…</div></div>
     </section>
@@ -536,7 +600,15 @@
 
   <script>
     // ====== 設定 ======
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxF0eVxWRR2c70qWYMmng_DjvkCNZgqGB9P-wPH7YygtCjJMgyNYgti0mymwvWOq94/exec';
+    // 接続先。既定は本番の固定デプロイ。テスト環境だけ ?api=preview でプレビュー用デプロイに切り替える
+    // （任意のURLは受け付けない。決まった名前だけ）。
+    const API_URLS = {
+      prod: 'https://script.google.com/macros/s/AKfycbxF0eVxWRR2c70qWYMmng_DjvkCNZgqGB9P-wPH7YygtCjJMgyNYgti0mymwvWOq94/exec',
+      preview: 'https://script.google.com/macros/s/AKfycbz03DSEFChMAVVdahzlLfSGs1cPo8gYKK8QS5yCmYTliCtgXN46NSHHa71NVz_u-Zp2/exec'
+    };
+    const API_PARAM = new URLSearchParams(location.search).get('api') || '';
+    const API_NAME = Object.prototype.hasOwnProperty.call(API_URLS, API_PARAM) ? API_PARAM : 'prod';
+    const API_URL = API_URLS[API_NAME];
 
     // ====== テナント ======
     // 顧客ごとに ?t=<テナントID> 付きのURLを配る。
@@ -749,6 +821,7 @@
       if (btn.dataset.screen === 'dash') loadDashboard();   // 開くたび最新を再取得
       if (btn.dataset.screen === 'input') loadLogList();
       if (btn.dataset.screen === 'member') loadMemberList();
+      if (btn.dataset.screen === 'shift') loadShift();
       if (btn.dataset.screen === 'vacation') loadVacations();
       if (btn.dataset.screen === 'users') loadUsers();
       if (btn.dataset.screen === 'audit') loadAudit();
@@ -760,7 +833,7 @@
     // 表は各画面がその都度 innerHTML で作り直すので、描画のたびに監視で付け直す。
     // シミュレーションの表と、行数の多いスタッフ詳細（4列で収まる）はそのまま。
     function labelTables_() {
-      $$('table:not(.sim-table):not([data-labeled])').forEach(t => {
+      $$('table:not(.sim-table):not(.shift-table):not([data-labeled])').forEach(t => {
         if (t.closest('#detTableWrap')) return;
         t.setAttribute('data-labeled', '1');
         t.classList.add('rtable');
@@ -1205,15 +1278,384 @@
     }
     $('#detShow').addEventListener('click', loadDetail);
 
+    // ====== 1週間シフト ======
+    // 明日から7日分の「働ける上限」を、ダッシュボードと同じ式（dailyAllowanceMin）で出す。
+    // GASは新しく呼ばない。getDashboard のカードが持つ直近6日の実績・休業・上限だけで計算できる。
+    //
+    // SHIFT_PURE_BEGIN（ここから SHIFT_PURE_END までは test/core.test.js が抜き出して検証する）
+    const SHIFT_START_MIN = 420;   // 始業 7:00（会社の始業時刻）
+    const SHIFT_DAYS = 7;
+    // 表示は5分単位に切り捨てる（上限を超えない側に丸める）
+    const floor5 = (m) => Math.max(0, Math.floor(m / 5) * 5);
+    const hm = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+    function edToApi(ed) {
+      const dt = new Date(ed * 86400000);
+      return `${dt.getUTCFullYear()}/${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${String(dt.getUTCDate()).padStart(2, '0')}`;
+    }
+    function apiToEd(apiDate) { const [y, m, d] = apiDate.split('/').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); }
+
+    /**
+     * 1人分の7日間。各日は「その日だけ働いた場合の上限」（案A：間の日は0時間として計算）。
+     * totalMax は、前の日から順に上限まで入れていったときの7日合計＝この7日で働ける合計の最大。
+     * （窓はどれも連続7日・同じ長さなので、前から詰める方法で最大になる）
+     * @param card    getDashboard のカード（sim.mins は 'yyyy/MM/dd'→分、sim.vac は {from,to}）
+     * @param baseEd  基準日（エポック日数）。この翌日から7日分を出す。
+     * @param allowFn dailyAllowanceMin
+     */
+    function buildWeekShift(card, baseEd, allowFn) {
+      const mins = {};
+      const sm = (card.sim && card.sim.mins) || {};
+      Object.keys(sm).forEach(k => { mins[apiToEd(k)] = Number(sm[k]) || 0; });
+      const vac = ((card.sim && card.sim.vac) || []).map(v => ({ fromEd: apiToEd(v.from), toEd: apiToEd(v.to) }));
+      const upper = Number(card.upperMin) || 1680;
+      const days = [];
+      for (let k = 1; k <= SHIFT_DAYS; k++) {
+        const ed = baseEd + k;
+        days.push({ ed, min: floor5(allowFn(mins, ed, upper, vac)) });
+      }
+      const plan = Object.assign({}, mins);
+      let total = 0;
+      for (let k = 1; k <= SHIFT_DAYS; k++) {
+        const ed = baseEd + k;
+        const g = floor5(allowFn(plan, ed, upper, vac));
+        plan[ed] = g; total += g;
+      }
+      return { staffId: card.staffId, name: card.name, lang: card.lang || '', days, totalMax: total, todayMin: mins[baseEd] || 0 };
+    }
+
+    // 言語ごとの文型。**言語を増やすときは、ここに1つ足すだけ**（項目がそろっているかはテストが確かめる）。
+    //   label  … メンバー画面の選択肢とシートの「言語」欄に入る名前
+    //   nat    … この国籍を入れたとき、言語が空欄なら自動でこの言語にする
+    //   dur    … 時間の長さ（「7:00」と書くと時刻に見えるので、必ず「7時間」の形にする）
+    //   date   … 日付の書き方 / cell … 1日分「7:00〜15:00＋休憩（実働8時間まで）」
+    // 名前・数字は差し込むだけなので、訳すのは決まった文だけ。数字は算用数字にそろえる。
+    const durWith = (hUnit, mUnit, sep) => (min) => {
+      const h = Math.floor(min / 60), m = min % 60;
+      return m ? `${h}${sep}${hUnit}${sep}${m}${sep}${mUnit}` : `${h}${sep}${hUnit}`;
+    };
+    const SHIFT_LANGS = {
+      ja: {
+        label: '日本語', native: '日本語', nat: ['日本'],
+        dow: ['日', '月', '火', '水', '木', '金', '土'],
+        bullet: '・',
+        title: '【働ける時間の上限】（シフト表ではありません）',
+        asof: (d) => `${d}までの記録で計算`,
+        notes: [
+          '7日間の合計に上限があります（各自の「7日合計」まで）。毎日この時間を働けるわけではありません。',
+          '前の日に働くと、あとの日の上限は減ります。',
+          '始業は7:00。時間は実働で、休憩は含みません。休憩をとると、終わる時刻はその分おそくなります。',
+          '毎日の記録で変わります。'
+        ],
+        off: '✕ 出勤不可',
+        dur: durWith('時間', '分', ''),
+        date: (m, d, w) => `${m}/${d}(${w})`,
+        cell: (s, e, dur) => `${s}〜${e}＋休憩（実働${dur}まで）`,
+        total: (h) => `7日合計 最大${h}`,
+        totals: '7日合計'
+      },
+      ne: {
+        label: 'ネパール語', native: 'नेपाली', nat: ['ネパール'],
+        dow: ['आइत', 'सोम', 'मंगल', 'बुध', 'बिहि', 'शुक्र', 'शनि'],
+        bullet: '• ',
+        title: '【काम गर्न मिल्ने अधिकतम समय】(सिफ्ट तालिका होइन)',
+        asof: (d) => `${d} सम्मको रेकर्ड अनुसार`,
+        notes: [
+          '7 दिनको जम्मा समयको सीमा छ (आफ्नो "7 दिनको जम्मा" सम्म मात्र)। हरेक दिन यति समय काम गर्न मिल्दैन।',
+          'अघिल्लो दिन काम गरेमा पछिका दिनको अधिकतम समय घट्छ।',
+          'काम बिहान 7:00 बजे सुरु हुन्छ। देखाइएको समय काम गर्ने समय मात्र हो, ब्रेक समय समावेश छैन। ब्रेक लिएमा काम सकिने समय त्यति नै ढिलो हुन्छ।',
+          'यो समय हरेक दिनको रेकर्ड अनुसार परिवर्तन हुन सक्छ।'
+        ],
+        off: '✕ काम गर्न मिल्दैन',
+        dur: durWith('घण्टा', 'मिनेट', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + ब्रेक (बढीमा ${dur} काम)`,
+        total: (h) => `7 दिनको जम्मा अधिकतम ${h}`,
+        totals: '7 दिनको जम्मा'
+      },
+      my: {
+        label: 'ミャンマー語', native: 'မြန်မာ', nat: ['ミャンマー'],
+        dow: ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'],
+        bullet: '• ',
+        title: '【အလုပ်လုပ်နိုင်သည့် အများဆုံးအချိန်】(အလုပ်ချိန်ဇယား မဟုတ်ပါ)',
+        asof: (d) => `${d} အထိ မှတ်တမ်းဖြင့် တွက်ထားပါသည်`,
+        notes: [
+          '7 ရက် စုစုပေါင်းအချိန်တွင် ကန့်သတ်ချက် ရှိပါသည် (မိမိ၏ "7 ရက် စုစုပေါင်း" အထိသာ)။ နေ့တိုင်း ဤအချိန်အတိုင်း အလုပ်လုပ်၍ မရပါ။',
+          'ရှေ့ရက်တွင် အလုပ်လုပ်လျှင် နောက်ရက်များ၏ အများဆုံးအချိန် လျော့သွားပါသည်။',
+          'အလုပ်စချိန်မှာ မနက် 7:00 ဖြစ်ပါသည်။ ပြထားသောအချိန်မှာ အလုပ်လုပ်ချိန်သာ ဖြစ်ပြီး နားချိန် မပါဝင်ပါ။ နားချိန်ယူလျှင် အလုပ်ပြီးချိန် ထိုအချိန်စာ နောက်ကျပါမည်။',
+          'နေ့စဉ် မှတ်တမ်းအလိုက် ပြောင်းလဲနိုင်ပါသည်။'
+        ],
+        off: '✕ အလုပ်လုပ်၍ မရပါ',
+        dur: durWith('နာရီ', 'မိနစ်', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + နားချိန် (အလုပ် အများဆုံး ${dur})`,
+        total: (h) => `7 ရက် စုစုပေါင်း အများဆုံး ${h}`,
+        totals: '7 ရက် စုစုပေါင်း'
+      },
+      en: {
+        label: '英語', native: 'English', nat: [],
+        dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+        bullet: '- ',
+        title: '[Maximum working hours] (not a shift schedule)',
+        asof: (d) => `Based on work records up to ${d}`,
+        notes: [
+          'There is a limit on your 7-day total (see "7-day total"). You cannot work these hours every day.',
+          'Working on earlier days lowers the limit for later days.',
+          'Work starts at 7:00. Hours shown are working time only, not counting breaks. If you take a break, you finish later by that amount.',
+          'This is updated daily based on work records.'
+        ],
+        off: '✕ No work allowed',
+        dur: durWith('h', 'm', ''),
+        date: (m, d, w) => `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1]} ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + break (max ${dur} of work)`,
+        total: (h) => `7-day total: max ${h}`,
+        totals: '7-day total'
+      }
+    };
+    // シートの「言語」欄（日本語名 or コード）→ 言語コード。知らない値は ''。
+    function langCodeOf(v) {
+      const s = String(v || '').trim();
+      if (!s) return '';
+      for (const code of Object.keys(SHIFT_LANGS)) {
+        if (code === s.toLowerCase() || SHIFT_LANGS[code].label === s || SHIFT_LANGS[code].native === s) return code;
+      }
+      return '';
+    }
+    // 国籍 → 言語の日本語名（自動で入れる候補）。無ければ ''。
+    function langLabelForNat(nat) {
+      const s = String(nat || '').trim();
+      for (const code of Object.keys(SHIFT_LANGS)) {
+        if (SHIFT_LANGS[code].nat.indexOf(s) >= 0) return SHIFT_LANGS[code].label;
+      }
+      return '';
+    }
+    // 言語 code の一覧に出す人。日本語（社内）は全員。それ以外は onlyLang のとき、その言語の人だけ。
+    function filterShiftRows(rows, code, onlyLang) {
+      if (code === 'ja' || !onlyLang) return rows;
+      return rows.filter(r => langCodeOf(r.lang) === code);
+    }
+    function dayLabel(ed, L) {
+      const dt = new Date(ed * 86400000);
+      return L.date(dt.getUTCMonth() + 1, dt.getUTCDate(), L.dow[dt.getUTCDay()]);
+    }
+    function shiftCell(min, L) {
+      return min > 0 ? L.cell(hm(SHIFT_START_MIN), hm(SHIFT_START_MIN + min), L.dur(min)) : L.off;
+    }
+    // 1人1行の短い書き方で使う長さ（どの言語でも読める「8h」「7h35」）
+    const shortDur = (min) => min > 0 ? (min % 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min / 60}h`) : '✕';
+    /**
+     * LINE などに貼る文章。
+     * mode = 'compact'（1人2行：合計＋曜日ごとの時間）/ 'person'（人ごと・時間帯つき）/ 'day'（日ごと・最後に7日合計）
+     */
+    function formatShiftText(rows, baseEd, code, mode) {
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const first = baseEd + 1, last = baseEd + SHIFT_DAYS;
+      const baseDt = new Date(baseEd * 86400000);
+      const out = [];
+      out.push(L.title);
+      out.push(`${dayLabel(first, L)} 〜 ${dayLabel(last, L)}`);
+      out.push(L.asof(L.date(baseDt.getUTCMonth() + 1, baseDt.getUTCDate(), L.dow[baseDt.getUTCDay()])));
+      L.notes.forEach(n => out.push(L.bullet + n));
+      if (!rows.length) return out.join('\n');
+      if (mode === 'day') {
+        for (let k = 0; k < SHIFT_DAYS; k++) {
+          out.push('');
+          out.push('■' + dayLabel(first + k, L));
+          rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[k].min, L)}`));
+        }
+        out.push('');
+        out.push('■' + L.totals);
+        rows.forEach(r => out.push(`${r.name} ${L.total(L.dur(r.totalMax))}`));
+      } else if (mode === 'person') {
+        rows.forEach(r => {
+          out.push('');
+          out.push(`■${r.name}　${L.total(L.dur(r.totalMax))}`);
+          r.days.forEach(d => out.push(`${dayLabel(d.ed, L)} ${shiftCell(d.min, L)}`));
+        });
+      } else {
+        out.push('');
+        rows.forEach(r => {
+          out.push(`■${r.name}　${L.total(L.dur(r.totalMax))}`);
+          out.push(r.days.map(d => `${L.dow[new Date(d.ed * 86400000).getUTCDay()]} ${shortDur(d.min)}`).join(' / '));
+        });
+      }
+      return out.join('\n');
+    }
+    // SHIFT_PURE_END
+
+    const escAttr = (s) => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    // メンバー画面の言語の選択肢。シートに知らない値が入っていても消さずに残す。
+    function langOptions(cur) {
+      const c = String(cur || '').trim();
+      const known = Object.keys(SHIFT_LANGS).map(k => SHIFT_LANGS[k].label);
+      let html = `<option value="" ${c ? '' : 'selected'}>（未設定）</option>`;
+      if (c && langCodeOf(c) === '') html += `<option value="${escAttr(c)}" selected>${esc(c)}</option>`;
+      known.forEach(lb => {
+        const sel = c && langCodeOf(c) === langCodeOf(lb) ? 'selected' : '';
+        html += `<option value="${escAttr(lb)}" ${sel}>${esc(lb)}</option>`;
+      });
+      return html;
+    }
+
+    let SHIFT = { base: '', cards: null, at: null, fresh: false };
+    const LINE_URL_MAX = 4000; // これより長いと LINE の共有画面で本文が切れることがある
+    function initShift() {
+      $('#shToday').value = apiToDateInput(todayApi());
+      $('#shToday').max = apiToDateInput(todayApi());
+      $('#shLang').innerHTML = Object.keys(SHIFT_LANGS).map(k =>
+        `<option value="${k}">${esc(SHIFT_LANGS[k].label)}${k === 'ja' ? '（社内・全員）' : '（' + esc(SHIFT_LANGS[k].native) + '）'}</option>`).join('');
+      $('#mLang').innerHTML = langOptions('');
+      $('#mNat').addEventListener('change', () => {
+        const lb = langLabelForNat($('#mNat').value);
+        if (lb && !$('#mLang').value) $('#mLang').value = lb;
+      });
+      $('#shRefresh').addEventListener('click', () => loadShift());
+      $('#shToday').addEventListener('change', () => loadShift());
+      ['#shLang', '#shMode', '#shOnly'].forEach(sel => $(sel).addEventListener('change', renderShift));
+      $('#shCopy').addEventListener('click', copyShiftText);
+      $('#shSelect').addEventListener('click', () => {
+        const ta = $('#shText'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+      });
+      $('#shLine').addEventListener('click', () => {
+        const text = $('#shText').value;
+        if (!text || lineUrlTooLong(text) || !confirmShare()) return;
+        window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank');
+      });
+    }
+
+    // 共有の前の確認。注意（黄色の帯）があるときは、画面内のチェックを入れるまでコピー・LINEを止める。
+    // confirm() は使わない：古いiOSではダイアログを挟むと「押した直後」の扱いが切れて、
+    // コピーや LINE を開く処理が失敗する（iPadの印刷ボタンと同じ型の不具合）。
+    function confirmShare() {
+      if (!SHIFT_WARN_COUNT || $('#shConfirm').checked) return true;
+      const msg = $('#shCopyMsg'); msg.className = 'save-msg over';
+      msg.textContent = '上の注意（黄色の帯）を確かめて、「確認しました」にチェックを入れてから共有してください。';
+      return false;
+    }
+    const lineUrlTooLong = (text) => ('https://line.me/R/share?text=' + encodeURIComponent(text)).length > LINE_URL_MAX;
+    let SHIFT_WARN_COUNT = 0;
+    function shiftZeroToday() {
+      if (!SHIFT.cards) return [];
+      return currentShiftRows().filter(r => !r.todayMin).map(r => r.name);  // 基準日の実績が0の人
+    }
+    function currentShiftRows() {
+      const code = $('#shLang').value || 'ja';
+      const baseEd = apiToEd(SHIFT.base);
+      const all = SHIFT.cards.map(c => buildWeekShift(c, baseEd, dailyAllowanceMin));
+      return filterShiftRows(all, code, $('#shOnly').checked);
+    }
+
+    // 開くたびに最新を取り直す（別の端末で入れた打刻も反映するため）。
+    // ダッシュボードが同じ基準日で読み込み済みなら、待つ間はそれを「前回の内容」として先に見せる。
+    async function loadShift() {
+      const base = dateInputToApi($('#shToday').value) || todayApi();
+      const stale = $('#shAsOf');
+      if (SHIFT.base !== base) SHIFT = { base, cards: null, at: null, fresh: false };
+      if (!SHIFT.cards && DASH_TODAY === base && Object.keys(DASH_CARDS).length) {
+        SHIFT = { base, cards: Object.keys(DASH_CARDS).map(k => DASH_CARDS[k]), at: null, fresh: false };
+      }
+      SHIFT.fresh = false;
+      if (SHIFT.cards) renderShift(); else { $('#shTableWrap').innerHTML = '<div class="loading">読み込み中…</div>'; $('#shText').value = ''; }
+      stale.textContent = '最新を読み込み中…' + (SHIFT.cards ? '（表示は前回の内容です）' : '');
+      try {
+        const d = await apiGet('getDashboard', { today: base },
+          () => { stale.textContent = 'Googleの応答が遅いので、もう一度試しています…'; });
+        if ((dateInputToApi($('#shToday').value) || todayApi()) !== base) return; // 途中で基準日が変わった
+        SHIFT = { base: d.today, cards: d.cards, at: new Date(), fresh: true };
+        renderShift();
+      } catch (e) {
+        if (SHIFT.cards) { stale.textContent = `⚠ 最新を読み込めませんでした（表示は前回の内容です）: ${e.message}`; }
+        else { $('#shTableWrap').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; stale.textContent = ''; }
+      }
+    }
+
+    function renderShift() {
+      const code = $('#shLang').value || 'ja';
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const J = SHIFT_LANGS.ja;
+      $('#shOnlyWrap').style.display = code === 'ja' ? 'none' : 'flex';
+      $('#shOnlyLabel').textContent = `${L.label}の人だけにする（メンバー画面の「言語」で決まります）`;
+      if (!SHIFT.cards) return;
+      const baseEd = apiToEd(SHIFT.base);
+      $('#shPeriod').textContent = `共有する期間：${dayLabel(baseEd + 1, J)} 〜 ${dayLabel(baseEd + SHIFT_DAYS, J)}`;
+      if (SHIFT.fresh && SHIFT.at) $('#shAsOf').textContent = `${SHIFT.at.getHours()}:${pad2(SHIFT.at.getMinutes())} 時点のデータ（${dayLabel(baseEd, J)}までの打刻で計算）`;
+      const rows = currentShiftRows();
+
+      // 注意（共有の前に気づけるように表の上に出す）
+      const warns = [];
+      const zero = rows.filter(r => !r.todayMin).map(r => esc(r.name));
+      if (zero.length) warns.push(`<b>${dayLabel(baseEd, J)}の実績が 0:00 の人：</b>${zero.join('、')}<br>休みなら問題ありません。入力漏れだと上限が多めに出るので、打刻を入れてから共有してください。`);
+      const now = new Date();
+      if (SHIFT.base < todayApi()) warns.push('<b>基準日が過去の日です。</b>基準日より後の打刻は計算に入らないので、上限が多めに出ます。共有には今日を基準日にしてください。');
+      if (SHIFT.base === todayApi() && now.getHours() < 15) warns.push('<b>今日の勤務がまだ終わっていない時間です。</b>今日の分を入力してから共有しないと、明日以降の上限が多めに出ます。');
+      if (code !== 'ja') {
+        const unset = SHIFT.cards.filter(c => !langCodeOf(c.lang)).map(c => esc(c.name));
+        if (unset.length) warns.push(`<b>言語が未設定の人（日本語の一覧にだけ出ます）：</b>${unset.join('、')}<br>メンバー画面の「言語」で設定してください。`);
+      }
+      if (!SHIFT.fresh) warns.push('<b>最新の数字を読み込めていません（表示は前回の内容です）。</b>読み込みが終わるまで待つか「更新」を押してください。');
+      $('#shWarn').innerHTML = warns.map(w => `<div class="shift-warn">${w}</div>`).join('');
+      SHIFT_WARN_COUNT = warns.length;
+      $('#shConfirmWrap').style.display = warns.length ? 'flex' : 'none';
+      $('#shConfirm').checked = false;
+
+      const msg = $('#shMsg');
+      if (code !== 'ja' && $('#shOnly').checked && !rows.length) {
+        msg.className = 'save-msg over';
+        msg.textContent = `言語が「${L.label}」の人がいません。メンバー画面で言語を設定してください。`;
+      } else { msg.className = 'save-msg'; msg.textContent = ''; }
+
+      if (!rows.length) {
+        $('#shTableWrap').innerHTML = '<div class="loading">表示する人がいません。</div>';
+      } else {
+        const head = rows[0].days.map(d => `<th>${dayLabel(d.ed, J)}</th>`).join('');
+        $('#shTableWrap').innerHTML = `<table class="shift-table"><thead><tr><th>名前</th><th>今日の実績</th>${head}<th>7日合計<br>最大</th></tr></thead><tbody>${
+          rows.map(r => `<tr>
+            <td class="nm">${esc(r.name)}</td>
+            <td class="${r.todayMin ? '' : 'today0'}">${hm(r.todayMin)}</td>
+            ${r.days.map(d => d.min > 0
+              ? `<td class="${d.min < 240 ? 'short' : ''}"><div class="h">${hm(d.min)}</div><div class="t">${hm(SHIFT_START_MIN)}〜${hm(SHIFT_START_MIN + d.min)}</div></td>`
+              : '<td class="off">✕</td>').join('')}
+            <td><b>${J.dur(r.totalMax)}</b></td>
+          </tr>`).join('')
+        }</tbody></table>`;
+      }
+      $('#shText').value = formatShiftText(rows, baseEd, code, $('#shMode').value);
+      $('#shCopyMsg').textContent = '';
+      // LINE の共有画面は長い本文を途中で切ることがあるので、長いときはボタンを止めてコピーを案内する
+      const tooLong = lineUrlTooLong($('#shText').value);
+      $('#shLine').disabled = tooLong;
+      $('#shLine').style.opacity = tooLong ? '.45' : '';
+      $('#shLineNote').textContent = tooLong ? '文章が長いため「LINEで送る」は使えません（途中で切れるおそれ）。「文章をコピー」してLINEに貼り付けてください。' : '';
+    }
+
+    async function copyShiftText() {
+      const ta = $('#shText');
+      const msg = $('#shCopyMsg');
+      if (!ta.value || !confirmShare()) return;
+      // iOS は「押した直後」でないとコピーを許さないので、先に選択→execCommand を試す
+      let ok = false;
+      try { ta.removeAttribute('readonly'); ta.select(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand('copy'); }
+      catch (e) { ok = false; }
+      finally { ta.setAttribute('readonly', ''); }
+      if (!ok) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(ta.value); ok = true; }
+        } catch (e) { ok = false; }
+      }
+      msg.className = 'save-msg ' + (ok ? 'ok' : 'over');
+      msg.textContent = ok ? 'コピーしました。LINEに貼り付けてください。' : 'コピーできませんでした。「全選択」を押してから、文章を長押ししてコピーしてください。';
+    }
+
     // ====== 画面4: メンバー ======
     async function loadMemberList() {
       $('#mList').innerHTML = '<div class="loading">読み込み中…</div>';
       try {
         const list = await apiGet('getStaff', { all: '1' });
         if (!list.length) { $('#mList').innerHTML = '<div class="loading">メンバーがいません。上のフォームから追加してください。</div>'; return; }
-        $('#mList').innerHTML = `<table><thead><tr><th>番号</th><th>氏名</th><th>在留資格</th><th>上限（週）</th><th>状態</th><th>操作</th></tr></thead><tbody>${
+        $('#mList').innerHTML = `<table><thead><tr><th>番号</th><th>氏名</th><th>在留資格</th><th>国籍</th><th>言語</th><th>上限（週）</th><th>状態</th><th>操作</th></tr></thead><tbody>${
           list.map(s => `<tr>
             <td>${esc(s.staffId)}</td><td>${esc(s.name)}</td><td>${esc(s.shikaku)}</td>
+            <td><input type="text" class="nat-in" list="natList" data-staff="${escAttr(s.staffId)}" value="${escAttr(s.nationality || '')}" style="width:120px;font-size:15px;padding:6px 8px"></td>
+            <td><select class="lang-sel" data-staff="${escAttr(s.staffId)}" style="font-size:15px;padding:6px 4px">${langOptions(s.lang)}</select></td>
             <td>${upperCell(s)}</td>
             <td>${s.active ? '<span class="tag OK">在籍</span>' : '<span class="tag off">退職</span>'}</td>
             <td>${s.active
@@ -1247,6 +1689,39 @@
     }
     function fmtUpper(min) { return (min / 60).toFixed(min % 60 ? 1 : 0) + '時間'; }
     $('#mList').addEventListener('change', async (e) => {
+      // 国籍・言語（1週間シフトの共有用）
+      const ni = e.target.closest('.nat-in'), ls = e.target.closest('.lang-sel');
+      if (ni || ls) {
+        const el = ni || ls;
+        const staffId = el.dataset.staff;
+        const body = { action: 'updateStaff', staffId };
+        if (ni) {
+          body.nationality = ni.value.trim();
+          // 言語が空欄なら、国籍から言語を自動で入れる（ネパール→ネパール語 など）
+          const row = ni.closest('tr'), lsel = row && row.querySelector('.lang-sel');
+          const auto = langLabelForNat(body.nationality);
+          if (lsel && !lsel.value && auto) { body.lang = auto; lsel.value = auto; }
+        } else body.lang = ls.value;
+        const msg = $('#mMsg');
+        try {
+          const res = await apiPost(body);
+          // 古いサーバー（国籍・言語を知らない版）は黙って無視して成功を返すので、保存された値を確かめる
+          const af = (res && res.after) || {};
+          if (!res || !res.updated || (body.nationality !== undefined && af.nationality !== body.nationality)
+              || (body.lang !== undefined && af.lang !== body.lang)) {
+            throw new Error('保存を確認できませんでした（サーバーがこの機能に未対応の可能性があります）。画面を再読み込みして確認してください');
+          }
+          msg.className = 'save-msg ok';
+          msg.textContent = ni
+            ? `国籍を「${body.nationality}」にしました（${staffName(staffId)}）。` + (body.lang ? `言語も「${body.lang}」にしました。` : '')
+            : `言語を「${body.lang || '未設定'}」にしました（${staffName(staffId)}）。`;
+          const apply = (o) => { if (!o) return; if (body.nationality !== undefined) o.nationality = body.nationality; if (body.lang !== undefined) o.lang = body.lang; };
+          apply(STAFF.find(x => x.staffId === staffId));
+          apply(DASH_CARDS[staffId]);
+          if (SHIFT.cards) apply(SHIFT.cards.find(x => x.staffId === staffId));
+        } catch (err) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+        return;
+      }
       const sel = e.target.closest('.upper-sel'); if (!sel) return;
       const staffId = sel.dataset.staff;
       const upperMin = parseInt(sel.value, 10);
@@ -1287,12 +1762,19 @@
         staffId: $('#mId').value.trim(),
         shikaku: $('#mShikaku').value.trim() || '留学',
         upperMin: Math.round(parseFloat($('#mUpper').value || '28') * 60),
-        warnMin: Math.round(parseFloat($('#mWarn').value || '26') * 60)
+        warnMin: Math.round(parseFloat($('#mWarn').value || '26') * 60),
+        nationality: $('#mNat').value.trim(),
+        lang: $('#mLang').value
       };
       try {
         const r = await apiPost(body);
         msg.className = 'save-msg ok'; msg.textContent = `追加しました: ${r.name}（${r.staffId}）`;
-        $('#mName').value = ''; $('#mId').value = '';
+        // 古いサーバーは国籍・言語を黙って捨てるので、保存された値を確かめる
+        if ((body.nationality || body.lang) && (r.nationality !== body.nationality || r.lang !== body.lang)) {
+          msg.className = 'save-msg over';
+          msg.textContent += ' ただし国籍・言語は保存できませんでした（サーバーがこの機能に未対応の可能性）。一覧で確認してください。';
+        }
+        $('#mName').value = ''; $('#mId').value = ''; $('#mNat').value = ''; $('#mLang').value = '';
         await loadMemberList(); await loadStaff();
       } catch (e) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message; }
     });
@@ -1571,6 +2053,7 @@
       $('#whoName').textContent = SESSION
         ? (SESSION.tenantName ? SESSION.tenantName + ' / ' + SESSION.name : SESSION.name)
         : '—';
+      if (API_NAME !== 'prod') $('#whoName').textContent = '【テスト環境】' + $('#whoName').textContent;
       $('#navUsers').style.display = isAdmin() ? '' : 'none';
       $('#navAudit').style.display = isAdmin() ? '' : 'none';
       $('#navNotify').style.display = isAdmin() ? '' : 'none';
@@ -1614,6 +2097,7 @@
       $('#detFrom').value = '2026-05-16';
       $('#detTo').value = '2026-06-15';
       $('#dashRefresh').addEventListener('click', loadDashboard);
+      initShift();
       renderTimeBoxes();
       // URLのテナントを表示（サーバに問い合わせないので顧客名は漏れない）
       $('#loginTenant').textContent = TENANT_ID ? `接続先: ${TENANT_ID}` : '';
