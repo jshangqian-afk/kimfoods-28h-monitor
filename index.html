@@ -445,7 +445,7 @@
     <section id="shift" class="screen">
       <div class="toolbar">
         <div class="field"><label>基準日（この翌日から7日分）</label><input type="date" id="shToday"></div>
-        <div class="field"><label>言語</label><select id="shLang"></select></div>
+        <div class="field"><label>言語</label><select id="shLang" style="max-width:100%"></select></div>
         <div class="field"><label>並べ方</label><select id="shMode">
           <option value="compact">1人2行（短い）</option><option value="person">人ごと（時間帯つき）</option><option value="day">日ごと（時間帯つき）</option>
         </select></div>
@@ -455,6 +455,7 @@
         <input type="checkbox" id="shOnly" checked style="min-height:auto;width:18px;height:18px">
         <span id="shOnlyLabel">この言語の人だけにする</span>
       </label>
+      <div class="shift-warn" id="shTransNote" style="display:none"></div>
       <div class="shift-period" id="shPeriod"></div>
       <div class="hint" id="shAsOf"></div>
       <div id="shWarn"></div>
@@ -509,7 +510,7 @@
       <div class="save-msg" id="mMsg"></div>
       <div class="hint">監視対象は在留資格「留学」のみ。<b>「留学」の上限は28時間で固定</b>です（40時間は登録できません）。</div>
       <div class="hint">長期休業中の週40時間は「<b>長期休業</b>」タブで期間を登録してください。期間中だけ自動で40時間になり、<b>期間が終われば自動で28時間に戻ります</b>。ここの上限を40にすると日付と関係なくずっと40時間になり、休業明けの超過を見落とします。</div>
-      <datalist id="natList"><option value="ネパール"><option value="ミャンマー"><option value="ベトナム"><option value="インドネシア"><option value="スリランカ"><option value="バングラデシュ"><option value="中国"><option value="フィリピン"><option value="日本"></datalist>
+      <datalist id="natList"><option value="ネパール"><option value="ミャンマー"><option value="ベトナム"><option value="インドネシア"><option value="スリランカ"><option value="バングラデシュ"><option value="中国"><option value="フィリピン"><option value="タイ"><option value="カンボジア"><option value="モンゴル"><option value="韓国"><option value="日本"></datalist>
       <div class="hint">「言語」は1週間シフトを共有するときの言語です。選んだ言語の一覧に、その人が出ます（空欄の人は日本語の一覧にだけ出ます）。</div>
       <h3>メンバー一覧</h3>
       <div id="mList"><div class="loading">読み込み中…</div></div>
@@ -1371,7 +1372,7 @@
         fix: '【訂正】'
       },
       ne: {
-        label: 'ネパール語', native: 'नेपाली', nat: ['ネパール'],
+        label: 'ネパール語', native: 'नेपाली', nat: ['ネパール'], checked: false,
         dow: ['आइत', 'सोम', 'मंगल', 'बुध', 'बिहि', 'शुक्र', 'शनि'],
         bullet: '• ',
         title: '【काम गर्न मिल्ने अधिकतम समय】(सिफ्ट तालिका होइन)',
@@ -1391,7 +1392,7 @@
         fix: '【सच्याइएको】'
       },
       my: {
-        label: 'ミャンマー語', native: 'မြန်မာ', nat: ['ミャンマー'],
+        label: 'ミャンマー語', native: 'မြန်မာ', nat: ['ミャンマー'], checked: false,
         dow: ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'],
         bullet: '• ',
         title: '【အလုပ်လုပ်နိုင်သည့် အများဆုံးအချိန်】(အလုပ်ချိန်ဇယား မဟုတ်ပါ)',
@@ -1410,8 +1411,9 @@
         totals: '7 ရက် စုစုပေါင်း',
         fix: '【ပြင်ဆင်ချက်】'
       },
+      // 英語は事務所で読んで確かめられるので checked を付けない（確認済み扱い）
       en: {
-        label: '英語', native: 'English', nat: [],
+        label: '英語', native: 'English', nat: ['アメリカ', 'イギリス', 'オーストラリア', 'カナダ', 'ニュージーランド'],
         dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
         bullet: '- ',
         title: '[Maximum working hours] (not a shift schedule)',
@@ -1429,6 +1431,207 @@
         total: (h) => `7-day total: max ${h}`,
         totals: '7-day total',
         fix: '[Correction]'
+      },
+      // checked: false … AI の訳で、まだその国の人に読んでもらっていない（画面に注意が出る）。確認できたら消す。
+      th: {
+        label: 'タイ語', native: 'ไทย', nat: ['タイ'], checked: false,
+        dow: ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'],
+        bullet: '• ',
+        title: '【เวลาทำงานสูงสุดที่ทำได้】(ไม่ใช่ตารางกะงาน)',
+        asof: (d) => `คำนวณจากบันทึกการทำงานถึง ${d}`,
+        notes: [
+          'เวลารวม 7 วันมีขีดจำกัด (ไม่เกิน "รวม 7 วัน" ของแต่ละคน) ไม่สามารถทำงานเต็มเวลานี้ได้ทุกวัน',
+          'ถ้าทำงานในวันก่อนหน้า เวลาสูงสุดของวันหลัง ๆ จะลดลง',
+          'เริ่มงานเวลา 7:00 น. เวลาที่แสดงเป็นเวลาทำงานจริงเท่านั้น ไม่รวมเวลาพัก ถ้าพัก เวลาเลิกงานจะเลื่อนออกไปตามเวลาที่พัก',
+          'ข้อมูลนี้เปลี่ยนแปลงทุกวันตามบันทึกการทำงาน'
+        ],
+        off: '✕ ทำงานไม่ได้',
+        dur: durWith('ชม.', 'นาที', ' '),
+        date: (m, d, w) => `${d} ${['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + พัก (ทำงานสูงสุด ${dur})`,
+        total: (h) => `รวม 7 วัน สูงสุด ${h}`,
+        totals: 'รวม 7 วัน',
+        fix: '【แก้ไข】'
+      },
+      vi: {
+        label: 'ベトナム語', native: 'Tiếng Việt', nat: ['ベトナム'], checked: false,
+        dow: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+        bullet: '- ',
+        title: '[Số giờ làm việc tối đa] (không phải lịch làm việc)',
+        asof: (d) => `Tính theo dữ liệu chấm công đến ${d}`,
+        notes: [
+          'Tổng số giờ trong 7 ngày có giới hạn (tối đa bằng "Tổng 7 ngày" của mỗi người). Không được ngày nào cũng làm đủ số giờ này.',
+          'Nếu làm việc vào những ngày trước, số giờ tối đa của những ngày sau sẽ giảm.',
+          'Giờ bắt đầu làm là 7:00. Số giờ ghi ở đây là thời gian làm việc thực tế, không tính giờ nghỉ. Nếu nghỉ giải lao, giờ tan làm sẽ muộn hơn tương ứng.',
+          'Thông tin này thay đổi hằng ngày theo dữ liệu chấm công.'
+        ],
+        off: '✕ Không được đi làm',
+        dur: durWith('tiếng', 'phút', ' '),
+        date: (m, d, w) => `${d} thg ${m} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + giờ nghỉ (làm tối đa ${dur})`,
+        total: (h) => `Tổng 7 ngày: tối đa ${h}`,
+        totals: 'Tổng 7 ngày',
+        fix: '[Đính chính]'
+      },
+      id: {
+        label: 'インドネシア語', native: 'Bahasa Indonesia', nat: ['インドネシア'], checked: false,
+        dow: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+        bullet: '- ',
+        title: '[Jam kerja maksimal] (bukan jadwal shift)',
+        asof: (d) => `Dihitung dari catatan kerja sampai ${d}`,
+        notes: [
+          'Total 7 hari ada batasnya (maksimal sesuai "Total 7 hari" masing-masing). Tidak boleh bekerja sebanyak jam ini setiap hari.',
+          'Jika bekerja di hari sebelumnya, batas jam di hari berikutnya berkurang.',
+          'Kerja mulai pukul 7:00. Jam yang ditulis hanya jam kerja, tidak termasuk istirahat. Jika istirahat, jam pulang menjadi lebih lambat sebanyak waktu istirahat.',
+          'Informasi ini berubah setiap hari sesuai catatan kerja.'
+        ],
+        off: '✕ Tidak boleh kerja',
+        dur: durWith('jam', 'menit', ' '),
+        date: (m, d, w) => `${d} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + istirahat (kerja maks. ${dur})`,
+        total: (h) => `Total 7 hari: maks. ${h}`,
+        totals: 'Total 7 hari',
+        fix: '[Koreksi]'
+      },
+      tl: {
+        label: 'タガログ語', native: 'Filipino', nat: ['フィリピン'], checked: false,
+        dow: ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'],
+        bullet: '- ',
+        title: '[Pinakamaraming oras ng trabaho] (hindi ito shift schedule)',
+        asof: (d) => `Batay sa record ng trabaho hanggang ${d}`,
+        notes: [
+          'May limit ang kabuuang oras sa 7 araw (hanggang sa iyong "Kabuuan ng 7 araw" lang). Hindi puwedeng magtrabaho nang ganito katagal araw-araw.',
+          'Kapag nagtrabaho ka sa mga naunang araw, bababa ang limit sa mga susunod na araw.',
+          'Nagsisimula ang trabaho nang 7:00. Oras ng trabaho lang ang nakasulat, hindi kasama ang break. Kapag nag-break ka, mahuhuli rin ang oras ng uwian ayon sa haba ng break.',
+          'Nagbabago ito araw-araw ayon sa record ng trabaho.'
+        ],
+        off: '✕ Bawal magtrabaho',
+        dur: durWith('oras', 'minuto', ' '),
+        date: (m, d, w) => `${['Ene','Peb','Mar','Abr','May','Hun','Hul','Ago','Set','Okt','Nob','Dis'][m - 1]} ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + break (hanggang ${dur} na trabaho)`,
+        total: (h) => `Kabuuan ng 7 araw: hanggang ${h}`,
+        totals: 'Kabuuan ng 7 araw',
+        fix: '[Pagwawasto]'
+      },
+      zh: {
+        label: '中国語', native: '中文', nat: ['中国'], checked: false,
+        dow: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+        bullet: '• ',
+        title: '【可工作时间上限】（不是排班表）',
+        asof: (d) => `根据截至${d}的记录计算`,
+        notes: [
+          '7天合计有上限（以各自的“7天合计”为准）。不能每天都工作这么长时间。',
+          '前几天工作的话，后面几天的上限会减少。',
+          '7:00开始上班。显示的是实际工作时间，不含休息。休息的话，下班时间会相应推迟。',
+          '每天根据工作记录更新。'
+        ],
+        off: '✕ 不能上班',
+        dur: durWith('小时', '分钟', ''),
+        date: (m, d, w) => `${m}月${d}日(${w})`,
+        cell: (s, e, dur) => `${s}～${e}＋休息（最多工作${dur}）`,
+        total: (h) => `7天合计 最多${h}`,
+        totals: '7天合计',
+        fix: '【更正】'
+      },
+      ko: {
+        label: '韓国語', native: '한국어', nat: ['韓国'], checked: false,
+        dow: ['일', '월', '화', '수', '목', '금', '토'],
+        bullet: '• ',
+        title: '【근무 가능 시간 상한】(근무표가 아닙니다)',
+        asof: (d) => `${d}까지의 기록으로 계산`,
+        notes: [
+          '7일 합계에 상한이 있습니다(각자의 "7일 합계"까지). 매일 이 시간만큼 일할 수 있는 것은 아닙니다.',
+          '앞선 날에 일하면 그 이후 날의 상한이 줄어듭니다.',
+          '업무 시작은 7:00입니다. 표시된 시간은 실제 근무 시간이며 휴게 시간은 포함되지 않습니다. 휴게 시간을 가지면 끝나는 시간이 그만큼 늦어집니다.',
+          '매일 기록에 따라 바뀝니다.'
+        ],
+        off: '✕ 근무 불가',
+        dur: (min) => (min % 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min / 60}시간`),
+        date: (m, d, w) => `${m}/${d}(${w})`,
+        cell: (s, e, dur) => `${s}~${e} + 휴게 시간 (최대 ${dur} 근무)`,
+        total: (h) => `7일 합계 최대 ${h}`,
+        totals: '7일 합계',
+        fix: '【정정】'
+      },
+      si: {
+        label: 'シンハラ語', native: 'සිංහල', nat: ['スリランカ'], checked: false,
+        dow: ['ඉරි', 'සඳු', 'අඟ', 'බදා', 'බ්‍රහ', 'සිකු', 'සෙන'],
+        bullet: '• ',
+        title: '【වැඩ කළ හැකි උපරිම කාලය】(මෙය වැඩ මුර කාලසටහනක් නොවේ)',
+        asof: (d) => `${d} දක්වා වාර්තා අනුව ගණනය කර ඇත`,
+        notes: [
+          'දින 7 ක මුළු කාලයට සීමාවක් ඇත (ඔබේ "දින 7 එකතුව" දක්වා පමණි). සෑම දිනකම මෙපමණ කාලයක් වැඩ කළ නොහැක.',
+          'කලින් දිනවල වැඩ කළහොත් පසු දිනවල උපරිම කාලය අඩු වේ.',
+          'වැඩ ආරම්භය උදේ 7:00 ට. පෙන්වා ඇත්තේ වැඩ කරන කාලය පමණි, විවේක කාලය ඇතුළත් නොවේ. විවේකයක් ගත්තොත් වැඩ අවසන් වන වේලාව ඒ තරමට පසු වේ.',
+          'මෙය දිනපතා වාර්තා අනුව වෙනස් වේ.'
+        ],
+        off: '✕ වැඩ කළ නොහැක',
+        dur: durWith('පැය', 'මිනිත්තු', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + විවේකය (උපරිම වැඩ ${dur})`,
+        total: (h) => `දින 7 එකතුව: උපරිම ${h}`,
+        totals: 'දින 7 එකතුව',
+        fix: '【නිවැරදි කිරීම】'
+      },
+      bn: {
+        label: 'ベンガル語', native: 'বাংলা', nat: ['バングラデシュ'], checked: false,
+        dow: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'],
+        bullet: '• ',
+        title: '【সর্বোচ্চ কাজের সময়】(এটি শিফট তালিকা নয়)',
+        asof: (d) => `${d} পর্যন্ত রেকর্ড অনুযায়ী হিসাব`,
+        notes: [
+          '7 দিনের মোট সময়ের সীমা আছে (নিজের "7 দিনের মোট" পর্যন্ত)। প্রতিদিন এতক্ষণ কাজ করা যাবে না।',
+          'আগের দিনে কাজ করলে পরের দিনগুলোর সর্বোচ্চ সময় কমে যায়।',
+          'কাজ শুরু সকাল 7:00 টায়। দেখানো সময় শুধু কাজের সময়, বিরতি অন্তর্ভুক্ত নয়। বিরতি নিলে কাজ শেষের সময় ততটা দেরি হবে।',
+          'প্রতিদিনের রেকর্ড অনুযায়ী এটি বদলায়।'
+        ],
+        off: '✕ কাজ করা যাবে না',
+        dur: durWith('ঘণ্টা', 'মিনিট', ' '),
+        date: (m, d, w) => `${d} ${['জানু','ফেব্রু','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টে','অক্টো','নভে','ডিসে'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + বিরতি (সর্বোচ্চ ${dur} কাজ)`,
+        total: (h) => `7 দিনের মোট: সর্বোচ্চ ${h}`,
+        totals: '7 দিনের মোট',
+        fix: '【সংশোধন】'
+      },
+      km: {
+        label: 'クメール語', native: 'ខ្មែរ', nat: ['カンボジア'], checked: false,
+        dow: ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហ', 'សុក្រ', 'សៅរ៍'],
+        bullet: '• ',
+        title: '【ម៉ោងធ្វើការអតិបរមា】(មិនមែនជាតារាងវេនការងារទេ)',
+        asof: (d) => `គណនាតាមកំណត់ត្រារហូតដល់ ${d}`,
+        notes: [
+          'ម៉ោងសរុប 7 ថ្ងៃមានដែនកំណត់ (ត្រឹម "សរុប 7 ថ្ងៃ" របស់ខ្លួន)។ មិនអាចធ្វើការប៉ុណ្ណេះរៀងរាល់ថ្ងៃបានទេ។',
+          'បើធ្វើការនៅថ្ងៃមុនៗ ម៉ោងអតិបរមានៃថ្ងៃបន្ទាប់ៗនឹងថយចុះ។',
+          'ចាប់ផ្តើមការងារម៉ោង 7:00។ ម៉ោងដែលបង្ហាញគឺម៉ោងធ្វើការប៉ុណ្ណោះ មិនរាប់បញ្ចូលម៉ោងសម្រាកទេ។ បើសម្រាក ម៉ោងចេញពីការងារនឹងយឺតតាមនោះ។',
+          'ព័ត៌មាននេះប្រែប្រួលរៀងរាល់ថ្ងៃតាមកំណត់ត្រា។'
+        ],
+        off: '✕ មិនអាចធ្វើការបាន',
+        dur: durWith('ម៉ោង', 'នាទី', ' '),
+        date: (m, d, w) => `${d} ${['មករា','កុម្ភៈ','មីនា','មេសា','ឧសភា','មិថុនា','កក្កដា','សីហា','កញ្ញា','តុលា','វិច្ឆិកា','ធ្នូ'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + សម្រាក (ធ្វើការអតិបរមា ${dur})`,
+        total: (h) => `សរុប 7 ថ្ងៃ៖ អតិបរមា ${h}`,
+        totals: 'សរុប 7 ថ្ងៃ',
+        fix: '【កែតម្រូវ】'
+      },
+      mn: {
+        label: 'モンゴル語', native: 'Монгол', nat: ['モンゴル'], checked: false,
+        dow: ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'],
+        bullet: '- ',
+        title: '【Ажиллаж болох дээд хугацаа】(ээлжийн хуваарь биш)',
+        asof: (d) => `${d} хүртэлх бүртгэлээр тооцоолов`,
+        notes: [
+          '7 өдрийн нийт цагт хязгаар бий (өөрийн "7 өдрийн нийт" хүртэл). Өдөр бүр ийм удаан ажиллах боломжгүй.',
+          'Өмнөх өдрүүдэд ажилласан бол дараагийн өдрүүдийн дээд хязгаар буурна.',
+          'Ажил 7:00 цагт эхэлнэ. Харуулсан цаг нь зөвхөн ажилласан цаг бөгөөд завсарлага ороогүй. Завсарлага авбал ажил дуусах цаг төдий хэмжээгээр хойшилно.',
+          'Өдөр бүрийн бүртгэлээр өөрчлөгдөнө.'
+        ],
+        off: '✕ Ажиллах боломжгүй',
+        dur: durWith('цаг', 'минут', ' '),
+        date: (m, d, w) => `${m}-р сарын ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + завсарлага (ажиллах хугацаа дээд тал нь ${dur})`,
+        total: (h) => `7 өдрийн нийт: дээд тал нь ${h}`,
+        totals: '7 өдрийн нийт',
+        fix: '【Залруулга】'
       }
     };
     // シートの「言語」欄（日本語名 or コード）→ 言語コード。知らない値は ''。
@@ -1442,7 +1645,8 @@
     }
     // 国籍 → 言語の日本語名（自動で入れる候補）。無ければ ''。
     function langLabelForNat(nat) {
-      const s = String(nat || '').trim();
+      // 「タイ人」「 タイ 」のような書き方でも当たるように、空白と最後の「人」を外す
+      const s = String(nat || '').replace(/[\s　]/g, '').replace(/人$/, '');
       for (const code of Object.keys(SHIFT_LANGS)) {
         if (SHIFT_LANGS[code].nat.indexOf(s) >= 0) return SHIFT_LANGS[code].label;
       }
@@ -1524,9 +1728,11 @@
       $('#shLang').innerHTML = Object.keys(SHIFT_LANGS).map(k =>
         `<option value="${k}">${esc(SHIFT_LANGS[k].label)}${k === 'ja' ? '（社内・全員）' : '（' + esc(SHIFT_LANGS[k].native) + '）'}</option>`).join('');
       $('#mLang').innerHTML = langOptions('');
+      // 国籍から自動で入れた言語は、国籍を直したら入れ直す（自分で選んだ言語は変えない）
+      $('#mLang').addEventListener('change', () => { $('#mLang').dataset.auto = ''; });
       $('#mNat').addEventListener('change', () => {
         const lb = langLabelForNat($('#mNat').value);
-        if (lb && !$('#mLang').value) $('#mLang').value = lb;
+        if (!$('#mLang').value || $('#mLang').dataset.auto) { $('#mLang').value = lb; $('#mLang').dataset.auto = lb ? '1' : ''; }
       });
       $('#shRefresh').addEventListener('click', () => loadShift());
       $('#shToday').addEventListener('change', () => loadShift());
@@ -1594,6 +1800,9 @@
       const J = SHIFT_LANGS.ja;
       $('#shOnlyWrap').style.display = code === 'ja' ? 'none' : 'flex';
       $('#shOnlyLabel').textContent = `${L.label}の人だけにする（メンバー画面の「言語」で決まります）`;
+      // AIの訳でまだ誰にも読んでもらっていない言語は、最初に送る前に確かめてもらう
+      $('#shTransNote').style.display = L.checked === false ? 'block' : 'none';
+      $('#shTransNote').textContent = L.checked === false ? `※${L.label}の文はAIの訳で、まだ${L.label}が分かる人に読んでもらっていません（読んでもらえるまで毎回この注意が出ます）。特に「毎日この時間を働けるわけではない（7日合計まで）」と読めるかを確かめてもらい、誰がいつ読んだかを開発の担当に伝えてください。この注意を消します。` : '';
       if (!SHIFT.cards) return;
       const baseEd = apiToEd(SHIFT.base);
       $('#shPeriod').textContent = `共有する期間：${dayLabel(baseEd + 1, J)} 〜 ${dayLabel(baseEd + SHIFT_DAYS, J)}`;
@@ -1613,8 +1822,9 @@
       }
       if (!SHIFT.fresh) warns.push('<b>最新の数字を読み込めていません（表示は前回の内容です）。</b>読み込みが終わるまで待つか「更新」を押してください。');
       $('#shWarn').innerHTML = warns.map(w => `<div class="shift-warn">${w}</div>`).join('');
-      SHIFT_WARN_COUNT = warns.length;
-      $('#shConfirmWrap').style.display = warns.length ? 'flex' : 'none';
+      // AIの訳（未確認）の注意も、コピー・LINE共有の前に「確認しました」を要るようにする
+      SHIFT_WARN_COUNT = warns.length + (L.checked === false ? 1 : 0);
+      $('#shConfirmWrap').style.display = SHIFT_WARN_COUNT ? 'flex' : 'none';
       $('#shConfirm').checked = false;
 
       const msg = $('#shMsg');
@@ -1712,12 +1922,19 @@
       // 設定欄：言語ごとに候補から選ぶ
       const opts = (cur) => '<option value="">（送らない）</option>' + LINE_SETUP.groups.map(g =>
         `<option value="${escAttr(g.id)}" ${cur === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
-      $('#shBotSetupRows').innerHTML = Object.keys(SHIFT_LANGS).map(k => {
+      // メンバーがいる言語と、送信先を設定済みの言語だけを先に出す。残りは「ほかの言語」に畳む
+      const used = new Set((SHIFT.cards || []).map(c => langCodeOf(c.lang)).filter(Boolean));
+      const row = (k) => {
         const cur = LINE_SETUP.targets[k] ? LINE_SETUP.targets[k].id : '';
         return `<div class="setup-row"><span style="min-width:7em">${esc(SHIFT_LANGS[k].label)}</span>
           <select data-line-lang="${k}">${opts(cur)}</select>
           <button class="btn ghost small" data-line-save="${k}">保存</button></div>`;
-      }).join('') + (LINE_SETUP.groups.length ? '' : '<div class="hint">候補のグループがありません。botをグループに招待し、グループマスターの「シフト送信」を ON にすると、ここに出ます。</div>');
+      };
+      const keys = Object.keys(SHIFT_LANGS);
+      const main = keys.filter(k => k === 'ja' || used.has(k) || LINE_SETUP.targets[k] || k === code);
+      const rest = keys.filter(k => main.indexOf(k) < 0);
+      $('#shBotSetupRows').innerHTML = main.map(row).join('')
+        + (rest.length ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">ほかの言語（いまメンバーがいない言語）</summary>${rest.map(row).join('')}</details>` : '') + (LINE_SETUP.groups.length ? '' : '<div class="hint">候補のグループがありません。botをグループに招待し、グループマスターの「シフト送信」を ON にすると、ここに出ます。</div>');
     }
     $('#shBotSetupRows').addEventListener('click', async (e) => {
       const lang = e.target.dataset.lineSave; if (!lang) return;
@@ -1751,12 +1968,17 @@
       const LL = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
       if (!LINE_CONFIRM) {
         LINE_CONFIRM = true;
+        const unchecked = LL.checked === false;
         const dry = LINE_SETUP.mode !== 'send';
         $('#shBotActions').innerHTML = `<span style="align-self:center">${again
             ? `<b style="color:var(--over)">今日はすでに ${esc(String(last.at).slice(11))} に送っています。</b>訂正として、文章の先頭に「${esc(LL.fix)}」を付けて送ります。<br>` : ''}「${esc(t.name || t.id)}」に${dry ? '（テスト：実際には送らない）' : ''}今の文章を送ります。</span>
+          ${unchecked ? `<label class="hint" style="display:flex;align-items:center;gap:6px;flex-basis:100%;color:var(--over)"><input type="checkbox" id="shBotTransOk" style="min-height:auto;width:18px;height:18px">${esc(LL.label)}の文はAIの訳（まだ読んでもらっていない）です。分かったうえで送る</label>` : ''}
           <button class="btn" id="shBotGo" disabled>送信する</button><button class="btn ghost" id="shBotCancel">やめる</button>`;
-        // 素早い2回タップで確認を読まずに送らないよう、1秒は押せない
-        setTimeout(() => { const g = $('#shBotGo'); if (g) g.disabled = false; }, 1000);
+        // 素早い2回タップで確認を読まずに送らないよう、1秒は押せない。AIの訳（未確認）の言語はチェックも要る
+        let waited = false;
+        const syncGo = () => { const g = $('#shBotGo'), c = $('#shBotTransOk'); if (g) g.disabled = !waited || (c && !c.checked); };
+        setTimeout(() => { waited = true; syncGo(); }, 1000);
+        const tc = $('#shBotTransOk'); if (tc) tc.addEventListener('change', syncGo);
         $('#shBotGo').addEventListener('click', onLineSend);
         $('#shBotCancel').addEventListener('click', () => {
           renderLineBot(); $('#shBotMsg').className = 'save-msg'; $('#shBotMsg').textContent = '送信をやめました（何も送っていません）。';
@@ -1787,7 +2009,7 @@
         // 送ったかどうか分からない通信エラーは、グループを見てから再送してもらう（二重送信を防ぐ）
         $('#shBotMsg').textContent = err.message === SAVE_UNKNOWN_MSG
           ? '送れたかどうか確認できませんでした。LINEのグループに届いているか確かめてから、届いていなければもう一度送ってください（同じ文章なら二重には届きません）。'
-          : 'エラー: ' + err.message;
+          : 'エラー: ' + err.message + (/通分を超えます/.test(err.message) && $('#shMode') && $('#shMode').value !== 'compact' ? '。並べ方を「1人2行（短い）」にすると送れます' : '');
       }
     }
 
@@ -1841,11 +2063,12 @@
         const el = ni || ls;
         const staffId = el.dataset.staff;
         const body = { action: 'updateStaff', staffId };
+        let auto = '', lsel = null;
         if (ni) {
           body.nationality = ni.value.trim();
           // 言語が空欄なら、国籍から言語を自動で入れる（ネパール→ネパール語 など）
-          const row = ni.closest('tr'), lsel = row && row.querySelector('.lang-sel');
-          const auto = langLabelForNat(body.nationality);
+          const row = ni.closest('tr'); lsel = row && row.querySelector('.lang-sel');
+          auto = langLabelForNat(body.nationality);
           if (lsel && !lsel.value && auto) { body.lang = auto; lsel.value = auto; }
         } else body.lang = ls.value;
         const msg = $('#mMsg');
@@ -1859,7 +2082,8 @@
           }
           msg.className = 'save-msg ok';
           msg.textContent = ni
-            ? `国籍を「${body.nationality}」にしました（${staffName(staffId)}）。` + (body.lang ? `言語も「${body.lang}」にしました。` : '')
+            ? `国籍を「${body.nationality}」にしました（${staffName(staffId)}）。` + (body.lang ? `言語も「${body.lang}」にしました。本人が読める言語か、念のため確かめてください。` : '')
+              + (!body.lang && body.nationality && !auto && lsel && !lsel.value ? '国籍から言語を決められませんでした。本人が読める言語（英語・日本語など）を聞いて「言語」を選んでください。一覧にない言語は開発の担当に追加を頼めます。' : '')
             : `言語を「${body.lang || '未設定'}」にしました（${staffName(staffId)}）。`;
           const apply = (o) => { if (!o) return; if (body.nationality !== undefined) o.nationality = body.nationality; if (body.lang !== undefined) o.lang = body.lang; };
           apply(STAFF.find(x => x.staffId === staffId));
@@ -1915,12 +2139,16 @@
       try {
         const r = await apiPost(body);
         msg.className = 'save-msg ok'; msg.textContent = `追加しました: ${r.name}（${r.staffId}）`;
+        if (body.lang && $('#mLang').dataset.auto) msg.textContent += `。言語は国籍から「${body.lang}」にしました。本人が読める言語か、念のため確かめてください。`;
+        else if (!body.lang) msg.textContent += body.nationality && !langLabelForNat(body.nationality)
+          ? '。国籍から言語を決められませんでした。本人が読める言語（英語・日本語など）を聞いて、下の一覧の「言語」で選んでください（一覧にない言語は開発の担当に追加を頼めます）。今は日本語の一覧にだけ出ます。'
+          : '。言語が空欄なので、1週間シフトでは日本語の一覧にだけ出ます。';
         // 古いサーバーは国籍・言語を黙って捨てるので、保存された値を確かめる
         if ((body.nationality || body.lang) && (r.nationality !== body.nationality || r.lang !== body.lang)) {
           msg.className = 'save-msg over';
           msg.textContent += ' ただし国籍・言語は保存できませんでした（サーバーがこの機能に未対応の可能性）。一覧で確認してください。';
         }
-        $('#mName').value = ''; $('#mId').value = ''; $('#mNat').value = ''; $('#mLang').value = '';
+        $('#mName').value = ''; $('#mId').value = ''; $('#mNat').value = ''; $('#mLang').value = ''; $('#mLang').dataset.auto = '';
         await loadMemberList(); await loadStaff();
       } catch (e) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message; }
     });
