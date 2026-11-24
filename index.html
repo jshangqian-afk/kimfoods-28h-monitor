@@ -444,8 +444,11 @@
     <!-- ============ 1週間シフト ============ -->
     <section id="shift" class="screen">
       <div class="toolbar">
-        <div class="field"><label>基準日（この翌日から7日分）</label><input type="date" id="shToday"></div>
+        <div class="field"><label>基準日（この翌日から）</label><input type="date" id="shToday"></div>
         <div class="field"><label>言語</label><select id="shLang" style="max-width:100%"></select></div>
+        <div class="field"><label>期間</label><select id="shDays">
+          <option value="1" selected>明日だけ</option><option value="2">2日（明日・あさって）</option><option value="7">7日</option>
+        </select></div>
         <div class="field"><label>並べ方</label><select id="shMode">
           <option value="compact">1人2行（短い）</option><option value="person">人ごと（時間帯つき）</option><option value="day">日ごと（時間帯つき）</option>
         </select></div>
@@ -1331,13 +1334,14 @@
         days.push({ ed, min: floor5(allowFn(mins, ed, upper, vac)) });
       }
       const plan = Object.assign({}, mins);
-      let total = 0;
+      let total = 0, total2 = 0;
       for (let k = 1; k <= SHIFT_DAYS; k++) {
         const ed = baseEd + k;
         const g = floor5(allowFn(plan, ed, upper, vac));
         plan[ed] = g; total += g;
+        if (k === 2) total2 = total;  // 明日・あさっての2日で働ける合計の最大（同じく前から詰める）
       }
-      return { staffId: card.staffId, name: card.name, lang: card.lang || '', days, totalMax: total, todayMin: mins[baseEd] || 0 };
+      return { staffId: card.staffId, name: card.name, lang: card.lang || '', days, totalMax: total, total2Max: total2, todayMin: mins[baseEd] || 0 };
     }
 
     // 言語ごとの文型。**言語を増やすときは、ここに1つ足すだけ**（項目がそろっているかはテストが確かめる）。
@@ -1670,16 +1674,51 @@
      * LINE などに貼る文章。
      * mode = 'compact'（1人2行：合計＋曜日ごとの時間）/ 'person'（人ごと・時間帯つき）/ 'day'（日ごと・最後に7日合計）
      */
-    function formatShiftText(rows, baseEd, code, mode) {
+    function formatShiftText(rows, baseEd, code, mode, days) {
       const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
-      const first = baseEd + 1, last = baseEd + SHIFT_DAYS;
+      const n = days === 1 || days === 2 ? days : SHIFT_DAYS;
+      const first = baseEd + 1, last = baseEd + n;
       const baseDt = new Date(baseEd * 86400000);
       const out = [];
       out.push(L.title);
-      out.push(`${dayLabel(first, L)} 〜 ${dayLabel(last, L)}`);
+      out.push(n === 1 ? dayLabel(first, L) : `${dayLabel(first, L)} 〜 ${dayLabel(last, L)}`);
       out.push(L.asof(L.date(baseDt.getUTCMonth() + 1, baseDt.getUTCDate(), L.dow[baseDt.getUTCDay()])));
-      L.notes.forEach(n => out.push(L.bullet + n));
+      // 注意書き：1日だけ＝始業・休憩と毎日変わる、の2つ。2日＝全部（「7日合計」の文は 7→2。notes[0] の 7 は日数だけ＝テストで確認）。7日＝全部
+      (n === 1 ? L.notes.slice(2) : n === 2 ? [L.notes[0].replace(/7/g, '2')].concat(L.notes.slice(1)) : L.notes).forEach(t => out.push(L.bullet + t));
       if (!rows.length) return out.join('\n');
+      if (n < SHIFT_DAYS) {
+        // 短い期間は7日合計を出さない（期間外の日と混ざって誤解されるため）。2日は2日合計を出す
+        out.push('');
+        if (n === 1) {
+          rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[0].min, L)}`));
+        } else {
+          // 2日：各日は「その日だけ働いた場合」なので、足すと超えることがある → 必ず「2日合計 最大」を付ける
+          // （どの言語も「7日合計」の文に数字の 7 が1つだけ入っている＝テストで確認。それを 2 に置き換える）
+          const tot2 = (r) => L.total('\u0000').replace('7', '2').replace('\u0000', L.dur(r.total2Max));  // 数字を入れる前に置き換える（時間の7を変えない）
+          if (mode === 'day') {
+            for (let k = 0; k < n; k++) {
+              if (k) out.push('');
+              out.push('■' + dayLabel(first + k, L));
+              rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[k].min, L)}`));
+            }
+            out.push('');
+            out.push('■' + L.totals.replace('7', '2'));
+            rows.forEach(r => out.push(`${r.name} ${tot2(r)}`));
+          } else if (mode === 'person') {
+            rows.forEach((r, i) => {
+              if (i) out.push('');
+              out.push(`■${r.name}　${tot2(r)}`);
+              r.days.slice(0, n).forEach(d => out.push(`${dayLabel(d.ed, L)} ${shiftCell(d.min, L)}`));
+            });
+          } else {
+            rows.forEach(r => {
+              out.push(`■${r.name}　${tot2(r)}`);
+              out.push(r.days.slice(0, n).map(d => `${L.dow[new Date(d.ed * 86400000).getUTCDay()]} ${shortDur(d.min)}`).join(' / '));
+            });
+          }
+        }
+        return out.join('\n');
+      }
       if (mode === 'day') {
         for (let k = 0; k < SHIFT_DAYS; k++) {
           out.push('');
@@ -1736,7 +1775,7 @@
       });
       $('#shRefresh').addEventListener('click', () => loadShift());
       $('#shToday').addEventListener('change', () => loadShift());
-      ['#shLang', '#shMode', '#shOnly'].forEach(sel => $(sel).addEventListener('change', renderShift));
+      ['#shLang', '#shMode', '#shDays', '#shOnly'].forEach(sel => $(sel).addEventListener('change', renderShift));
       $('#shCopy').addEventListener('click', copyShiftText);
       $('#shSelect').addEventListener('click', () => {
         const ta = $('#shText'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
@@ -1802,10 +1841,13 @@
       $('#shOnlyLabel').textContent = `${L.label}の人だけにする（メンバー画面の「言語」で決まります）`;
       // AIの訳でまだ誰にも読んでもらっていない言語は、最初に送る前に確かめてもらう
       $('#shTransNote').style.display = L.checked === false ? 'block' : 'none';
-      $('#shTransNote').textContent = L.checked === false ? `※${L.label}の文はAIの訳で、まだ${L.label}が分かる人に読んでもらっていません（読んでもらえるまで毎回この注意が出ます）。特に「毎日この時間を働けるわけではない（7日合計まで）」と読めるかを確かめてもらい、誰がいつ読んだかを開発の担当に伝えてください。この注意を消します。` : '';
+      $('#shTransNote').textContent = L.checked === false ? `※${L.label}の文はAIの訳で、まだ${L.label}が分かる人に読んでもらっていません（読んでもらえるまで毎回この注意が出ます）。特に「時間は実働で休憩を含まない」「（2日・7日のとき）前の日に働くと次の日が減る・合計まで」と読めるかを確かめてもらい、誰がいつ読んだかを開発の担当に伝えてください。この注意を消します。` : '';
       if (!SHIFT.cards) return;
       const baseEd = apiToEd(SHIFT.base);
-      $('#shPeriod').textContent = `共有する期間：${dayLabel(baseEd + 1, J)} 〜 ${dayLabel(baseEd + SHIFT_DAYS, J)}`;
+      const nDays = Number($('#shDays').value) || SHIFT_DAYS;
+      $('#shMode').closest('.field').style.display = nDays === 1 ? 'none' : '';  // 1日だけは1人1行なので並べ方は不要
+      const tmrDow = new Date((baseEd + 1) * 86400000).getUTCDay();
+      $('#shPeriod').textContent = nDays === 1 ? `共有する日：${dayLabel(baseEd + 1, J)}（表は7日分を表示）` + (tmrDow === 6 || tmrDow === 0 ? '。明日から事務所が休みなら、休み明けの日の分まで届くよう「7日」を選んでください（「2日」では休み明けの分が届きません）。' : '') : `共有する期間：${dayLabel(baseEd + 1, J)} 〜 ${dayLabel(baseEd + nDays, J)}${nDays < SHIFT_DAYS ? '（表は7日分を表示）' : ''}`;
       if (SHIFT.fresh && SHIFT.at) $('#shAsOf').textContent = `${SHIFT.at.getHours()}:${pad2(SHIFT.at.getMinutes())} 時点のデータ（${dayLabel(baseEd, J)}までの打刻で計算）`;
       const rows = currentShiftRows();
 
@@ -1848,14 +1890,18 @@
           </tr>`).join('')
         }</tbody></table>`;
       }
-      $('#shText').value = formatShiftText(rows, baseEd, code, $('#shMode').value);
+      $('#shText').value = formatShiftText(rows, baseEd, code, $('#shMode').value, Number($('#shDays').value));
       $('#shCopyMsg').textContent = '';
       if (LINE_SETUP) renderLineBot();
       // LINE の共有画面は長い本文を途中で切ることがあるので、長いときはボタンを止めてコピーを案内する
       const tooLong = lineUrlTooLong($('#shText').value);
       $('#shLine').disabled = tooLong;
       $('#shLine').style.opacity = tooLong ? '.45' : '';
-      $('#shLineNote').textContent = tooLong ? '文章が長いため「LINEで送る」は使えません（途中で切れるおそれ）。「文章をコピー」してLINEに貼り付けてください。' : '';
+      // ネパール語・ミャンマー語などは文字がURLで数倍に長くなるので、明日だけでもほぼ使えない
+      $('#shLineNote').textContent = !tooLong ? ''
+        : code === 'ja' || code === 'en'
+          ? '文章が長いため「LINEで送る」は使えません（途中で切れるおそれ）。' + (LINE_SETUP && LINE_SETUP.targets[code] ? '下の「Botで送る」' : '「文章をコピー」してLINEに貼り付けるか、Bot（送信先の設定が必要）') + 'で送ってください。'
+          : `${L.label}は文字の都合で、人数が少なくても「LINEで送る」は使えません。` + (LINE_SETUP && LINE_SETUP.targets[code] ? '下の「Botで送る」か「文章をコピー」で送ってください。' : '「文章をコピー」してLINEに貼り付けてください。');
     }
 
     async function copyShiftText() {
@@ -1971,12 +2017,13 @@
         const unchecked = LL.checked === false;
         const dry = LINE_SETUP.mode !== 'send';
         $('#shBotActions').innerHTML = `<span style="align-self:center">${again
-            ? `<b style="color:var(--over)">今日はすでに ${esc(String(last.at).slice(11))} に送っています。</b>訂正として、文章の先頭に「${esc(LL.fix)}」を付けて送ります。<br>` : ''}「${esc(t.name || t.id)}」に${dry ? '（テスト：実際には送らない）' : ''}今の文章を送ります。</span>
+            ? `<b style="color:var(--over)">今日はすでに ${esc(String(last.at).slice(11))} に送っています。</b>訂正として、文章の先頭に「${esc(LL.fix)}」を付けて送ります。<br>` : ''}「${esc(t.name || t.id)}」に${dry ? '（テスト：実際には送らない）' : ''}今の文章（<b>${esc($('#shPeriod').textContent.split('（')[0])}</b>）を送ります。</span>
+          ${again ? `<label class="hint" style="display:flex;align-items:center;gap:6px;flex-basis:100%"><input type="checkbox" id="shBotNotFix" style="min-height:auto;width:18px;height:18px">訂正ではなく、別の期間を送る（「${esc(LL.fix)}」を付けない。打刻を直して送り直すときはチェックしない）</label>` : ''}
           ${unchecked ? `<label class="hint" style="display:flex;align-items:center;gap:6px;flex-basis:100%;color:var(--over)"><input type="checkbox" id="shBotTransOk" style="min-height:auto;width:18px;height:18px">${esc(LL.label)}の文はAIの訳（まだ読んでもらっていない）です。分かったうえで送る</label>` : ''}
           <button class="btn" id="shBotGo" disabled>送信する</button><button class="btn ghost" id="shBotCancel">やめる</button>`;
         // 素早い2回タップで確認を読まずに送らないよう、1秒は押せない。AIの訳（未確認）の言語はチェックも要る
         let waited = false;
-        const syncGo = () => { const g = $('#shBotGo'), c = $('#shBotTransOk'); if (g) g.disabled = !waited || (c && !c.checked); };
+        const syncGo = () => { const g = $('#shBotGo'); if (g) g.disabled = !waited; };
         setTimeout(() => { waited = true; syncGo(); }, 1000);
         const tc = $('#shBotTransOk'); if (tc) tc.addEventListener('change', syncGo);
         $('#shBotGo').addEventListener('click', onLineSend);
@@ -1985,8 +2032,13 @@
         });
         return;
       }
+      const tok = $('#shBotTransOk');
+      if (tok && !tok.checked) {  // 押しても何も起きないと壊れて見えるので、理由を出す
+        msg.className = 'save-msg over'; msg.textContent = '赤字のチェック「AIの訳と分かったうえで送る」を入れてから「送信する」を押してください。'; return;
+      }
       const go = $('#shBotGo'); if (go) go.disabled = true;
-      const sendText = again ? LL.fix + '\n' + text : text;
+      const notFix = $('#shBotNotFix') && $('#shBotNotFix').checked;
+      const sendText = again && !notFix ? LL.fix + '\n' + text : text;
       // 同じ文章の送り直しには同じキーを使う（届いていたら LINE 側が二重送信を弾く）
       if (!LINE_RETRY || LINE_RETRY.text !== sendText) LINE_RETRY = { text: sendText, key: uuid4() };
       msg.className = 'save-msg'; msg.textContent = '送信しています…';
