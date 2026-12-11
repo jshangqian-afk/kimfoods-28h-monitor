@@ -131,9 +131,14 @@
     .badge.card-mark { background: #e5e7eb; color: #374151; font-size: 12px; margin-left: 4px; }
     /* タイムカード読み取り */
     .cam-btn { display: inline-flex; align-items: center; }
-    #cardUploads { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
-    .cu-item { display: flex; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-    .cu-item img, .cu-ph { width: 56px; height: 72px; object-fit: cover; border-radius: 6px; background: #e5e7eb; }
+    /* 撮った写真は小さく横に並べる（連続して撮るときに画面が伸びないように） */
+    .cu-sum { font-weight: 700; margin: 8px 0 4px; }
+    #cardUploads { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+    .cu-item { display: flex; flex-direction: column; gap: 4px; width: 92px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px; font-size: 11px; line-height: 1.3; }
+    .cu-item img, .cu-ph { width: 100%; height: 64px; object-fit: cover; border-radius: 4px; background: #e5e7eb; }
+    .cu-item.failed, .cu-item.error { width: 100%; flex-direction: row; font-size: 13px; }
+    .cu-item.failed img, .cu-item.error img { width: 56px; }
+    .cu-item.done { opacity: .7; }
     .cu-item.failed { border-color: var(--over); }
     .cu-warn { color: #b45309; font-size: 13px; }
     #cardArrivals details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
@@ -611,12 +616,13 @@
     <!-- ============ タイムカード読み取り（テスト中・権限のある人だけ） ============ -->
     <section id="card" class="screen">
       <div class="toolbar">
-        <label class="btn cam-btn">カードを撮る<input type="file" id="cardCamera" accept="image/*" capture="environment" hidden></label>
+        <label class="btn cam-btn"><span id="cardCamText">カードを撮る</span><input type="file" id="cardCamera" accept="image/*" capture="environment" hidden></label>
         <label class="btn ghost">写真を選ぶ（複数可）<input type="file" id="cardPick" accept="image/*" multiple hidden></label>
         <button class="btn ghost" id="cardRefresh">更新</button>
       </div>
       <div class="hint">カードは机に置いて、真上から1枚ずつ撮ってください。撮るのは昨日・今日の打刻がある面です（1〜15日は表、16日〜月末は裏）。16日のカード交換の日は、回収する前に古いカードの表を撮ってください。</div>
       <div class="hint ng" id="cardPollNote"></div>
+      <div class="cu-sum" id="cardUpSum"></div>
       <div id="cardUploads"></div>
       <div id="cardArrivals"></div>
       <button class="btn" id="cardBulk" style="display:none"></button>
@@ -2839,9 +2845,9 @@ function cardWarnings_(side, rows, period, received) {
       if (!list.length) return;
       if (!(window.crypto && crypto.subtle)) { alert('この端末のブラウザでは写真を送れません（https で開いてください）'); return; }
       for (const f of list) {
-        const item = { id: Math.random().toString(36).slice(2), status: 'prep', msg: '準備中…' };
+        const item = { id: Math.random().toString(36).slice(2), status: 'prep', msg: '準備中' };
         CARD_UPLOADS.push(item); cardRenderUploads();
-        try { Object.assign(item, await cardPrepFile(f)); item.status = 'ready'; item.msg = ''; }
+        try { Object.assign(item, await cardPrepFile(f)); item.status = 'ready'; item.msg = '送信待ち'; }
         catch (e) { item.status = 'error'; item.msg = e.message; }
         cardRenderUploads();
       }
@@ -2854,12 +2860,13 @@ function cardWarnings_(side, rows, period, received) {
       CARD_SENDING = true;
       try {
         for (let it; (it = CARD_UPLOADS.find(x => x.status === 'ready'));) {
-          it.status = 'sending'; it.msg = '送信中…'; cardRenderUploads();
+          it.status = 'sending'; it.msg = '送信中'; cardRenderUploads();
           try {
             const r = await apiPost({ action: 'submitCard', imageBase64: it.b64, hash: it.hash });
             it.status = 'done'; it.b64 = null;
+            if (!r.done) CARD_SENT_TODAY++; // 再送で「受付済み」と返ったものも、届いた1枚として数える
             it.msg = r.done ? `この写真は ${String(r.doneAt).slice(5, 16)} に処理済みです（一覧には出ません）`
-              : r.duplicate ? '受付済みの写真です（一覧にあります）' : '受け付けました。AIが読み取ります（ふつう1〜2分）';
+              : r.duplicate ? '前に受付済み' : '受付済み';
             // 受け付けたものは少ししたら一覧から消す（処理済みの案内は読めるよう長めに）
             setTimeout(() => { const i = CARD_UPLOADS.indexOf(it); if (i >= 0) CARD_UPLOADS.splice(i, 1); cardRenderUploads(); }, r.done ? 15000 : 6000);
           } catch (e) {
@@ -2872,7 +2879,13 @@ function cardWarnings_(side, rows, period, received) {
       } finally { CARD_SENDING = false; }
       if (CARD_UPLOADS.some(it => it.status === 'done')) { CARD_POLL = 0; loadCards(); }
     }
+    let CARD_SENT_TODAY = 0;              // この画面を開いてから送った枚数
     function cardRenderUploads() {
+      const n = (st) => CARD_UPLOADS.filter(x => st.indexOf(x.status) >= 0).length;
+      const busy = n(['prep', 'ready', 'sending']), ng = n(['failed', 'error']);
+      $('#cardUpSum').textContent = (busy || ng || CARD_SENT_TODAY)
+        ? `${busy ? `送信中 ${busy}枚・` : ''}送信済み ${CARD_SENT_TODAY}枚${ng ? `・送れなかった ${ng}枚` : ''}${busy ? '（送っている間も続けて撮れます）' : ''}` : '';
+      if (CARD_SENT_TODAY || busy) $('#cardCamText').textContent = '次のカードを撮る';
       $('#cardUploads').innerHTML = CARD_UPLOADS.map(it => `<div class="cu-item ${it.status}">
           ${it.thumb ? `<img src="${it.thumb}" alt="">` : '<div class="cu-ph"></div>'}
           <div class="cu-body"><div>${esc(it.msg || '')}</div>
@@ -2898,6 +2911,7 @@ function cardWarnings_(side, rows, period, received) {
     }
     async function loadCards() {
       if (CARD_LOADING) { CARD_RELOAD = true; return; } // 終わったらもう1回読む（登録直後の古い結果で上書きしない）
+      if (CARD_SENDING) { clearTimeout(CARD_POLL_TIMER); CARD_POLL_TIMER = setTimeout(loadCards, 5000); return; }
       CARD_LOADING = true;
       clearTimeout(CARD_POLL_TIMER);
       if (!CARD_Q) $('#cardList').innerHTML = '<div class="loading">読み込み中…</div>';
@@ -2931,6 +2945,8 @@ function cardWarnings_(side, rows, period, received) {
     const CARD_PHOTO_WANT = {};           // 押されたカード（先読みの2枚以外・失敗の取り直し）
     async function cardLoadPhotos() {
       if (CARD_PHOTO_BUSY || !CARD_Q) return;
+      // 送っている間は写真を取りに行かない（同じ端末の通信は1本ずつなので、写真の送信を先に通す）
+      if (CARD_SENDING) { setTimeout(cardLoadPhotos, 5000); return; }
       CARD_PHOTO_BUSY = true;
       try {
         const want = CARD_Q.cards.filter(c => c.status === '読み取り済み' || c.status === 'エラー')
