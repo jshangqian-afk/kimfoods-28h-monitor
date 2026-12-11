@@ -1,0 +1,3393 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>28時間管理 - kimfoods</title>
+  <style>
+    :root {
+      --ok: #16a34a; --warn: #d97706; --over: #dc2626;
+      --ok-bg: #dcfce7; --warn-bg: #fef3c7; --over-bg: #fee2e2;
+      --primary: #2563eb; --primary-d: #1d4ed8;
+      --text: #1f2937; --muted: #6b7280; --line: #e5e7eb; --card: #ffffff; --bg: #f3f4f6;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      color: var(--text); background: var(--bg); font-size: 17px; line-height: 1.5;
+    }
+    header {
+      background: #111827; color: #fff; padding: 10px 16px;
+      display: flex; align-items: center; gap: 14px; position: sticky; top: 0; z-index: 10; flex-wrap: wrap;
+    }
+    header h1 { font-size: 18px; margin: 0; font-weight: 700; white-space: nowrap; }
+    nav { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+    nav button {
+      background: #374151; color: #d1d5db; border: none; border-radius: 8px;
+      padding: 10px 14px; font-size: 15px; font-weight: 600; min-height: 44px; cursor: pointer;
+    }
+    nav button.active { background: var(--primary); color: #fff; }
+    main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .banner-over {
+      background: var(--over); color: #fff; padding: 14px 18px; border-radius: 10px;
+      font-weight: 700; font-size: 18px; margin-bottom: 14px; display: none;
+    }
+    .banner-over.show { display: block; }
+    .banner-over.banner-warn { background: #b45309; font-size: 17px; line-height: 1.5; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
+    input[type=date], input[type=text], input[type=number], select {
+      font-size: 17px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+      background: #fff; min-height: 44px; color: var(--text);
+    }
+    .btn {
+      background: var(--primary); color: #fff; border: none; border-radius: 8px;
+      padding: 12px 22px; font-size: 16px; font-weight: 700; min-height: 44px; cursor: pointer;
+    }
+    .btn:active { background: var(--primary-d); }
+    .btn:disabled { opacity: 0.6; cursor: default; }
+    .btn.ghost { background: #e5e7eb; color: var(--text); }
+    .btn.danger { background: var(--over); }
+    .btn.small { padding: 8px 14px; font-size: 14px; min-height: 38px; }
+    .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    h3 { margin: 22px 0 10px; font-size: 16px; }
+
+    /* --- ログイン --- */
+    .who { font-size: 13px; color: #9ca3af; display: flex; align-items: center; gap: 8px; }
+    .who b { color: #f9fafb; font-weight: 700; }
+    .who button {
+      background: #374151; color: #d1d5db; border: none; border-radius: 6px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    #app { display: none; }
+    #app.ready { display: block; }
+    /* JSが動かないと #app もログイン画面も非表示のままで画面が真っ白になる。
+       この枠だけ最初から見えていて、init() が最後まで通ったときに消える。
+       .late は純CSSなので、スクリプトが1行も動かない端末でも8秒後に出る。 */
+    #bootFail { padding: 48px 20px; text-align: center; color: var(--muted); font-size: 14px; }
+    #bootFail .late { opacity: 0; animation: bootLate .4s linear 8s forwards; }
+    @keyframes bootLate { to { opacity: 1; } }
+    .login-wrap {
+      position: fixed; inset: 0; background: var(--bg); z-index: 100;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .login-wrap.show { display: flex; }
+    .login-card {
+      background: var(--card); border-radius: 14px; padding: 28px 26px; width: 100%; max-width: 380px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.12);
+    }
+    .login-card h2 { margin: 0 0 4px; font-size: 20px; }
+    .login-card .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .login-card .field { margin-bottom: 14px; }
+    .login-card input { width: 100%; }
+    .login-card .btn { width: 100%; margin-top: 6px; }
+    #loginKey { letter-spacing: 2px; text-transform: uppercase; }
+    .login-err {
+      display: none; background: var(--over-bg); color: #991b1b;
+      padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; margin-bottom: 14px;
+    }
+    .login-err.show { display: block; }
+    /* --- 変更履歴モーダル --- */
+    .modal-wrap {
+      position: fixed; inset: 0; background: rgba(17,24,39,.55); z-index: 90;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-wrap.show { display: flex; }
+    .modal-card {
+      background: var(--card); border-radius: 14px; padding: 22px 24px;
+      width: 100%; max-width: 860px; max-height: 84vh; overflow: auto;
+      box-shadow: 0 10px 30px rgba(0,0,0,.2);
+    }
+    .modal-card h3 { margin-top: 0; }
+    tr.voided td { background: #f9fafb; color: var(--muted); }
+    tr.voided td b { color: var(--muted); }
+    .audit-detail {
+      font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted);
+      word-break: break-all; max-width: 420px; display: inline-block;
+    }
+
+    .key-reveal {
+      background: #111827; color: #fff; border-radius: 10px; padding: 14px 16px; margin-top: 12px;
+      font-family: ui-monospace, Menlo, monospace; font-size: 20px; letter-spacing: 3px; text-align: center;
+    }
+
+    /* --- ダッシュボード --- */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid var(--line); border-left: 6px solid var(--ok); }
+    .card.OVER { border-left-color: var(--over); }
+    .card.WARN { border-left-color: var(--warn); }
+    .card .top { display: flex; align-items: center; justify-content: space-between; }
+    .card .name { font-size: 20px; font-weight: 700; }
+    .badge { font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; color: #fff; }
+    .badge.OK { background: var(--ok); } .badge.WARN { background: var(--warn); } .badge.OVER { background: var(--over); }
+    .badges { display: flex; gap: 6px; align-items: center; }
+    .badge.recover { background: #0e7490; font-size: 12px; }
+    .badge.card-mark { background: #e5e7eb; color: #374151; font-size: 12px; margin-left: 4px; }
+    /* タイムカード読み取り */
+    .cam-btn { display: inline-flex; align-items: center; }
+    #cardUploads { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+    .cu-item { display: flex; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+    .cu-item img, .cu-ph { width: 56px; height: 72px; object-fit: cover; border-radius: 6px; background: #e5e7eb; }
+    .cu-item.failed { border-color: var(--over); }
+    .cu-warn { color: #b45309; font-size: 13px; }
+    #cardArrivals details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+    #cardArrivals summary { font-weight: 700; cursor: pointer; }
+    .ca-list { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+    .ca.late { color: #b45309; font-weight: 700; }
+    #cardBulk { margin: 6px 0 12px; }
+    .cc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .cc-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .cc-status { font-size: 13px; color: var(--muted); }
+    .cc-photo img { display: block; width: 100%; max-width: 520px; height: 300px; object-fit: contain; background: #111827; margin-top: 8px; border-radius: 8px; cursor: zoom-in; }
+    .cc-ph-tip { font-size: 12px; color: var(--muted); }
+    .cc-ph-wait { font-size: 13px; color: var(--muted); margin-top: 8px; }
+    .cc .btn.small { min-height: 44px; }
+    .cc-discard { margin-left: auto; }
+    .cc-zoom { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.92); display: flex; flex-direction: column; }
+    .cc-zoom .btn { position: absolute; top: 10px; z-index: 2; }
+    .cc-zoom-close { right: 10px; } .cc-zoom-size { left: 10px; }
+    .cc-zoom-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding-top: 64px; }
+    .cc-zoom-body img { display: block; width: 100%; }
+    .cc-zoom.big .cc-zoom-body img { width: 250%; max-width: none; }
+    .cc-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 10px 0; font-size: 14px; }
+    .cc-meta select, .cc-meta input { font-size: 15px; min-height: 38px; padding: 6px 8px; }
+    .cc-warn { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin-bottom: 8px; line-height: 1.6; }
+    .cc-table { font-size: 14px; }
+    .cc-table td { padding: 4px; vertical-align: middle; }
+    .cc-t { width: 64px; font-size: 16px !important; min-height: 44px !important; padding: 4px 6px !important; }
+    .cc-t.edited { background: #eff6ff; }
+    .cc-table tr.review td { background: #fffbeb; }
+    .cc-table tr.diff td, .cc-table tr.invalid td { background: #fef2f2; }
+    .cc-table tr.registered td, .cc-table tr.handled td { color: var(--muted); }
+    .cc-table tr.working td, .cc-table tr.noEnd td { background: #f3f4f6; }
+    .cc-why { font-size: 13px; min-width: 140px; }
+    .cc-why .btn { margin: 4px 4px 0 0; }
+    .cc-done { font-weight: 700; }
+    .cc-foot { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    .cp { display: block; padding: 6px 0; }
+    .metrics { display: flex; gap: 18px; margin-top: 12px; }
+    .metric { flex: 1; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 24px; font-weight: 700; }
+    .metric .v.warn { color: var(--warn); } .metric .v.over { color: var(--over); }
+    .worst { margin-top: 10px; font-size: 14px; color: var(--muted); }
+    .sim-btn { margin-top: 12px; }
+    .sim-panel { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+    .sim-summary { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+    .sim-summary.over { color: var(--over); }
+    .week-room { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .dash-stale { font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+    .dash-stale.err { color: var(--over); font-weight: 700; }
+    .sim-table { width: 100%; border-collapse: collapse; }
+    .sim-table th, .sim-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); font-size: 15px; text-align: left; }
+    .sim-table th { color: var(--muted); font-size: 12px; }
+    .sim-table select { font-size: 16px; padding: 8px 4px; min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    .sim-table tr.over td { background: var(--over-bg); }
+
+    /* --- 1週間シフト --- */
+    .shift-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; }
+    .shift-table { width: 100%; border-collapse: collapse; background: #fff; min-width: 760px; }
+    .shift-table th, .shift-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+    .shift-table th { background: #f9fafb; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .shift-table td.nm { text-align: left; font-weight: 700; white-space: nowrap; position: -webkit-sticky; position: sticky; left: 0; background: #fff; }
+    .shift-table td .h { font-size: 16px; font-weight: 700; }
+    .shift-table td .t { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .shift-table td.off { color: var(--over); font-weight: 700; background: var(--over-bg); }
+    .shift-table td.short .h { color: var(--warn); }
+    .shift-table td.today0 { color: var(--over); background: var(--warn-bg); font-weight: 700; }
+    .shift-period { font-size: 20px; font-weight: 700; margin: 4px 0 2px; }
+    .shift-warn { background: var(--warn-bg); border: 1px solid #f59e0b; color: #92400e; border-radius: 10px; padding: 10px 14px; margin: 8px 0; font-size: 14px; line-height: 1.6; }
+    .shift-warn b { color: #7c2d12; }
+    .shift-text { width: 100%; min-height: 260px; font-size: 15px; line-height: 1.6; padding: 12px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; }
+    .shift-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+    .shift-bot { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+    .shift-bot-head { font-weight: 700; margin-bottom: 4px; }
+    .shift-bot summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .shift-bot .setup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+    .shift-bot .setup-row select { font-size: 15px; padding: 6px 4px; max-width: 100%; }
+    .sim-frame { font-weight: 700; white-space: nowrap; }
+    .sim-frame .ng { color: var(--over); }
+
+    /* --- 長期休業の対象メンバー選択 --- */
+    .chk-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; max-width: 720px; }
+    .chk-list label { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600;
+      padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; min-height: 40px; }
+    .chk-list label.on { border-color: var(--primary); background: rgba(37,99,235,.08); color: var(--primary); }
+    .chk-list input { width: 18px; height: 18px; }
+    .chk-list .empty { color: var(--muted); font-size: 14px; }
+    .vtargets { font-size: 14px; }
+    .vtargets .all { color: var(--over); font-weight: 700; }
+
+    /* --- 入力 --- */
+    .input-grid { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+    @media (max-width: 820px) { .input-grid { grid-template-columns: 1fr; } }
+    .timefields { display: flex; gap: 12px; margin: 16px 0; }
+    .timefield { flex: 1; }
+    .timefield label { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+    .timebox { font-size: 30px; font-weight: 700; text-align: center; padding: 14px 8px; border-radius: 10px;
+      border: 2px solid var(--line); background: #fff; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .timebox.active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+    .timebox .ph { color: #cbd5e1; }
+    .jitsu-preview { font-size: 18px; margin: 8px 0 16px; }
+    .jitsu-preview b { font-size: 24px; color: var(--primary); }
+    .editing-note { display: none; background: var(--warn-bg); color: #92400e; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; font-weight: 600; }
+    .editing-note.show { display: block; }
+
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .keypad button { font-size: 26px; font-weight: 700; padding: 18px 0; border-radius: 12px;
+      border: 1px solid var(--line); background: #fff; min-height: 60px; cursor: pointer; }
+    .keypad button:active { background: #eef2ff; }
+    .keypad button.util { background: #f3f4f6; font-size: 18px; }
+
+    .save-msg { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-weight: 600; display: none; }
+    .save-msg.saving { display: block; background: #dbeafe; color: #1e40af; }
+    .save-msg.ok { display: block; background: var(--ok-bg); color: #065f46; }
+    .save-msg.warn { display: block; background: var(--warn-bg); color: #92400e; }
+    .overnight-toggle {
+      display: flex; align-items: center; gap: 10px; margin: 14px 0 4px;
+      font-size: 16px; font-weight: 600; cursor: pointer; min-height: 44px;
+    }
+    .overnight-toggle input { width: 24px; height: 24px; min-height: auto; }
+    .ov-mark { color: var(--warn); font-weight: 700; font-size: 12px; }
+    .save-msg.over { display: block; background: var(--over-bg); color: #991b1b; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px;
+      border: 2px solid #93c5fd; border-top-color: #1e40af; border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+    /* --- テーブル共通 --- */
+    .summary { display: flex; gap: 24px; flex-wrap: wrap; margin: 8px 0 16px; }
+    .summary .s { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; }
+    .summary .s .k { font-size: 12px; color: var(--muted); }
+    .summary .s .v { font-size: 22px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    th { background: #f9fafb; font-size: 13px; color: var(--muted); }
+    td.num, th.num { text-align: right; }
+    tr.OVER { background: var(--over-bg); }
+    tr.WARN { background: var(--warn-bg); }
+    .tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; color: #fff; }
+    .tag.OK { background: var(--ok); } .tag.WARN { background: var(--warn); } .tag.OVER { background: var(--over); }
+    .tag.PROG { background: #6366f1; } .tag.off { background: #9ca3af; }
+    .loading { color: var(--muted); padding: 20px; }
+    .row-actions { display: flex; gap: 8px; }
+
+    /* --- メニュー（PC・iPad）--- */
+    nav .ls, nav .nav-more { display: none; }
+    .input-grid > div { min-width: 0; } /* 中身の幅でページ全体が引き伸ばされるのを防ぐ */
+
+    /* ====== スマホ幅（700px以下）だけの組み替え。PC・iPadの見た目は変えない ====== */
+    @media (max-width: 700px) {
+      /* 上部は1行に縮め、貼りつけない（画面の4割をふさいでいたため） */
+      header { position: static; padding: 8px 16px; gap: 8px; flex-wrap: nowrap; justify-content: space-between; }
+      header h1 { font-size: 16px; }
+      .who { font-size: 12px; min-width: 0; }
+      .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* メニューは画面下に固定のタブバー（よく使う3画面＋その他） */
+      nav {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; margin: 0;
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+        background: #111827; border-top: 1px solid #1f2937;
+        padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+      }
+      nav button { background: transparent; border-radius: 10px; padding: 6px 2px; font-size: 13px; min-height: 52px; }
+      nav button.active { background: var(--primary); }
+      nav .lf { display: none; }
+      nav .ls { display: inline; }
+      nav .nav-more { display: block; }
+      /* 「その他」の中身：タブバーの上に縦に並べる */
+      nav .nav-sub { display: none; }
+      nav.more-open .nav-sub:not([style*="none"]) {
+        display: block; position: fixed; left: 12px; right: 12px; z-index: 51;
+        background: #1f2937; color: #f9fafb; border-radius: 0; min-height: 52px; font-size: 16px; text-align: left; padding: 0 18px;
+      }
+      nav.more-open .nav-sub.active { background: var(--primary); }
+      .more-backdrop { position: fixed; inset: 0; background: rgba(17,24,39,.45); z-index: 49; }
+      main { padding: 12px 16px calc(84px + env(safe-area-inset-bottom)); }
+
+      /* 打刻入力：入力欄 → テンキー → 保存 → 記録一覧 の順に並べ替える */
+      .input-grid { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+      #saveBtn { flex: 1; }
+      .in-main { display: contents; }
+      .in-main > * { order: 1; }
+      .in-kp { order: 2; margin: 4px 0 6px; }
+      .in-main > .in-rest { order: 3; }
+      .input-grid .toolbar .field { flex: 1 1 100%; }
+      .input-grid .toolbar select, .input-grid .toolbar input { width: 100%; }
+      .timefields { gap: 8px; margin: 12px 0; }
+      .timebox { font-size: 24px; padding: 12px 4px; }
+      .keypad { gap: 8px; }
+      .keypad button { padding: 12px 0; min-height: 52px; font-size: 24px; }
+
+      /* 列の多い表は1件ずつのカードにする（見出しは各行の左に出す） */
+      table.rtable, .rtable tbody, .rtable tr, .rtable td { display: block; width: 100%; }
+      .rtable { background: transparent; }
+      .rtable thead { display: none; }
+      .rtable tr { background: #fff; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; padding: 6px 0; }
+      .rtable tr.OVER { background: var(--over-bg); } .rtable tr.WARN { background: var(--warn-bg); }
+      /* 各項目は見出しを上・値を下に置く（横並びだと半分幅で日付が途中で折れるため） */
+      .rtable td { display: flex; flex-direction: column; align-items: flex-start; gap: 0;
+        border: none; padding: 5px 14px; text-align: left; overflow-wrap: anywhere; min-width: 0; }
+      .rtable td::before { content: attr(data-label); font-size: 11px; color: var(--muted); font-weight: 600; }
+      .rtable td[data-label=""]::before { content: none; }
+      .rtable td .row-actions { flex-wrap: wrap; margin-top: 4px; }
+      /* 縦に長くならないよう2列に詰める。先頭（日付・名前など）と末尾（操作・内容）、
+         長くなる対象メンバー欄は横いっぱい */
+      .rtable tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; }
+      .rtable td:first-child { grid-column: 1 / -1; font-weight: 700; }
+
+      /* カード確認：1日を3段に詰める（チェック・日付・実働／出〜休憩の5欄／状態） */
+      .cc-table, .cc-table tbody { display: block; width: 100%; }
+      .cc-table thead { display: none; }
+      .cc-table tr { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+      .cc-table td { display: block; padding: 0; border: none; }
+      .cc-table td { grid-row: 2; background: transparent !important; }
+      .cc-table tr.review { background: #fffbeb; } .cc-table tr.diff, .cc-table tr.invalid { background: #fef2f2; }
+      .cc-table tr.working, .cc-table tr.noEnd { background: #f3f4f6; }
+      .cc-table td.c-chk { grid-column: 1; grid-row: 1; }
+      .cc-table td.c-date { grid-column: 2 / 5; grid-row: 1; font-weight: 700; align-self: center; }
+      .cc-table td.c-jitsu { grid-column: 5; grid-row: 1; text-align: right; align-self: center; white-space: nowrap; }
+      .cc-table td.c-why { grid-column: 1 / -1; grid-row: 3; }
+      .cc-table td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+      .cc-t { width: 100%; }
+      .cc-table input[type=checkbox] { width: 26px; height: 26px; }
+      .rtable td:last-child, .rtable td.vtargets { grid-column: 1 / -1; }
+      .rtable td[colspan] { grid-column: 1 / -1; align-items: center; }
+      .audit-detail { max-width: 100%; text-align: left; }
+      .modal-wrap { padding: 10px; }
+      .modal-card { padding: 16px 14px; max-height: 90vh; }
+      .chk-list label { font-size: 15px; padding: 6px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 起動できなかったときの受け皿。正常なら init() が消す。 -->
+  <div id="bootFail">
+    <div>読み込んでいます…</div>
+    <div class="late" style="margin-top:14px;line-height:1.8">
+      この表示のまま変わらないときは、iPad（ブラウザ）が古い可能性があります。<br>
+      「設定 → 一般 → 情報 → システムバージョン」を確認のうえ、<br>
+      ページを再読み込みしてください。
+    </div>
+  </div>
+
+  <!-- ============ ログイン ============ -->
+  <div class="login-wrap" id="loginWrap">
+    <div class="login-card">
+      <h2>28時間管理</h2>
+      <div class="sub">ユーザーIDとアクセスキーを入力してください。</div>
+      <div class="hint" id="loginTenant" style="margin:-14px 0 16px"></div>
+      <div class="login-err" id="loginErr"></div>
+      <div class="field">
+        <label>ユーザーID</label>
+        <input type="text" id="loginId" autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>アクセスキー</label>
+        <input type="password" id="loginKey" autocomplete="current-password" autocapitalize="characters" spellcheck="false">
+      </div>
+      <label class="hint" style="display:flex;align-items:center;gap:6px;margin:0 0 8px">
+        <input type="checkbox" id="loginShow" style="min-height:auto;width:18px;height:18px">キーを表示する
+      </label>
+      <button class="btn" id="loginBtn">ログイン</button>
+    </div>
+  </div>
+
+  <div id="app">
+  <header>
+    <h1>28時間管理</h1>
+    <nav>
+      <button data-screen="dash" class="active"><span class="lf">ダッシュボード</span><span class="ls">ホーム</span></button>
+      <button data-screen="input"><span class="lf">打刻入力</span><span class="ls">打刻</span></button>
+      <button data-screen="detail"><span class="lf">スタッフ詳細</span><span class="ls">詳細</span></button>
+      <button data-screen="shift"><span class="lf">1週間シフト</span><span class="ls">シフト</span></button>
+      <button data-screen="card" class="nav-sub" id="navCard" style="display:none">カード確認<span id="navCardCount"></span></button>
+      <button data-screen="member" class="nav-sub">メンバー</button>
+      <button data-screen="vacation" class="nav-sub">長期休業</button>
+      <button data-screen="users" class="nav-sub" id="navUsers" style="display:none">ユーザー</button>
+      <button data-screen="notify" class="nav-sub" id="navNotify" style="display:none">通知</button>
+      <button data-screen="audit" class="nav-sub" id="navAudit" style="display:none">操作ログ</button>
+      <!-- スマホ幅だけ出る。管理用の画面（.nav-sub）をまとめて開く -->
+      <button type="button" class="nav-more" id="navMore">その他</button>
+    </nav>
+    <div class="who"><b id="whoName">—</b><button id="logoutBtn">ログアウト</button></div>
+  </header>
+
+  <main>
+    <!-- ============ 画面1: ダッシュボード ============ -->
+    <section id="dash" class="screen active">
+      <div class="banner-over" id="dashBanner"></div>
+      <div class="banner-over banner-warn" id="dashBanner40"></div>
+      <div class="toolbar">
+        <div class="field"><label>基準日</label><input type="date" id="dashToday"></div>
+        <button class="btn" id="dashRefresh">更新</button>
+        <div class="hint">「基準日」時点の直近状況を表示します。</div>
+      </div>
+      <div class="dash-stale" id="dashStale" style="display:none"></div>
+      <div class="cards" id="dashCards"><div class="loading">読み込み中…</div></div>
+    </section>
+
+    <!-- ============ 画面2: 打刻入力 ============ -->
+    <section id="input" class="screen">
+      <div class="input-grid">
+        <div class="in-main">
+          <div class="editing-note" id="editNote"></div>
+          <div class="toolbar">
+            <div class="field"><label>スタッフ</label><select id="inStaff"></select></div>
+            <div class="field"><label>日付</label><input type="date" id="inDate"></div>
+          </div>
+          <div class="hint">日付を変えれば、後日・過去の日も入力できます（入力忘れの補完もここで）。</div>
+
+          <div class="timefields">
+            <div class="timefield"><label>開始</label><div class="timebox" data-time="start"><span class="ph">--:--</span></div></div>
+            <div class="timefield"><label>終了</label><div class="timebox" data-time="end"><span class="ph">--:--</span></div></div>
+            <div class="timefield"><label>休憩</label><div class="timebox" data-time="brk"><span class="ph">--:--</span></div></div>
+          </div>
+
+          <div class="in-rest">
+          <label class="overnight-toggle">
+            <input type="checkbox" id="inOvernight">
+            <span>日をまたぐ（終了が翌日）</span>
+          </label>
+          <div class="hint" id="overnightHint">
+            例: 22:00 〜 翌 6:00 の夜勤。労働時間は0時で分けて、両方の日に計上します
+            （7日間の判定を境界に依らず正確にするため）。
+          </div>
+
+          <div class="jitsu-preview">実労働: <b id="jitsuPrev">0:00</b> <span class="hint">（開始・終了が空欄なら休み＝0:00）</span></div>
+          <div style="display:flex; gap:10px;">
+            <button class="btn" id="saveBtn">保存</button>
+            <button class="btn ghost" id="cancelEditBtn" style="display:none;">編集をやめる</button>
+          </div>
+          <div class="save-msg" id="saveMsg"></div>
+
+          <h3 id="logListTitle">記録一覧</h3>
+          <div id="logList"><div class="loading">スタッフを選ぶと記録が表示されます。</div></div>
+          </div>
+        </div>
+
+        <div class="in-kp">
+          <div class="hint" id="kpTarget">入力する枠（開始/終了/休憩）を選んでください</div>
+          <div class="keypad" id="keypad">
+            <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+            <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+            <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+            <button class="util" data-k="clear">クリア</button>
+            <button data-k="0">0</button>
+            <button class="util" data-k="back">⌫</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 画面3: スタッフ詳細 ============ -->
+    <section id="detail" class="screen">
+      <div class="toolbar">
+        <div class="field"><label>スタッフ</label><select id="detStaff"></select></div>
+        <div class="field"><label>開始日</label><input type="date" id="detFrom"></div>
+        <div class="field"><label>終了日</label><input type="date" id="detTo"></div>
+        <button class="btn" id="detShow">表示</button>
+      </div>
+      <div class="summary" id="detSummary"></div>
+      <div id="detTableWrap"><div class="loading">スタッフと期間を選んで「表示」を押してください。</div></div>
+      <div class="hint">各行は「その日を起算日とする直後7日間」の実績。判定＝連続7日28時間ルール。</div>
+    </section>
+
+    <!-- ============ 1週間シフト ============ -->
+    <section id="shift" class="screen">
+      <div class="toolbar">
+        <div class="field"><label>基準日（この翌日から）</label><input type="date" id="shToday"></div>
+        <div class="field"><label>言語</label><select id="shLang" style="max-width:100%"></select></div>
+        <div class="field"><label>期間</label><select id="shDays">
+          <option value="1" selected>明日だけ</option><option value="2">2日（明日・あさって）</option><option value="7">7日</option>
+        </select></div>
+        <div class="field"><label>並べ方</label><select id="shMode">
+          <option value="compact">1人2行（短い）</option><option value="person">人ごと（時間帯つき）</option><option value="day">日ごと（時間帯つき）</option>
+        </select></div>
+        <button class="btn" id="shRefresh">更新</button>
+      </div>
+      <label class="hint" id="shOnlyWrap" style="display:none;align-items:center;gap:6px;margin:0 0 8px">
+        <input type="checkbox" id="shOnly" checked style="min-height:auto;width:18px;height:18px">
+        <span id="shOnlyLabel">この言語の人だけにする</span>
+      </label>
+      <div class="shift-warn" id="shTransNote" style="display:none"></div>
+      <div class="shift-period" id="shPeriod"></div>
+      <div class="hint" id="shAsOf"></div>
+      <div id="shWarn"></div>
+      <div class="hint">
+        各日の時間は「<b>その日だけ働いた場合の上限</b>」（始業7:00・実働。休憩は別で、休憩の分だけ終わりが遅くなります）。
+        前の日に働くと後の日は減るので、<b>毎日この時間を働けるわけではありません</b>。「7日合計」がこの7日間で働ける合計の最大です。<br>
+        表の見方：<b style="color:var(--over)">✕</b>＝出勤不可 ／ <b style="color:var(--warn)">黄色の数字</b>＝4時間未満 ／ 「今日の実績」が<b style="color:var(--over)">赤</b>＝0:00（休みか入力漏れ）
+      </div>
+      <div class="save-msg" id="shMsg"></div>
+      <div class="shift-wrap" id="shTableWrap"><div class="loading">読み込み中…</div></div>
+
+      <h3>共有用の文章</h3>
+      <label class="hint" id="shConfirmWrap" style="display:none;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;color:var(--text)">
+        <input type="checkbox" id="shConfirm" style="min-height:auto;width:20px;height:20px">
+        <span>上の注意（黄色の帯）を確認しました。このまま共有します</span>
+      </label>
+      <div class="shift-actions">
+        <button class="btn" id="shCopy">文章をコピー</button>
+        <button class="btn ghost" id="shLine">LINEで送る</button>
+        <button class="btn ghost" id="shSelect">全選択</button>
+      </div>
+      <div id="shBot" style="display:none" class="shift-bot">
+        <div class="shift-bot-head">Botでグループに送る</div>
+        <div id="shBotTarget" class="hint"></div>
+        <div class="shift-actions" id="shBotActions"></div>
+        <div class="save-msg" id="shBotMsg"></div>
+        <details id="shBotSetup">
+          <summary>送信先グループの設定（管理者）</summary>
+          <div class="hint">候補に出るのは、LINE記録ボット（キムフーズ_記録係）を招待し、記録ボットのスプレッドシート「グループマスター」の「シフト送信」列を <b>ON</b> にしたグループだけです（取引先などのグループに誤って送らないため）。日本語（全員分）は社内の日本人スタッフのグループにだけ設定してください。言語ごとに送り先を選んで「保存」してください。保存のときに、botがそのグループに入っているかを確かめます（何も送りません）。</div>
+          <div id="shBotSetupRows"></div>
+        </details>
+      </div>
+      <div class="hint">PCではLINEのログイン画面が出ることがあるので「文章をコピー」が確実です。コピーできない端末では「全選択」を押してから長押しでコピーしてください。</div>
+      <div class="save-msg" id="shCopyMsg"></div>
+      <div class="hint" id="shLineNote"></div>
+      <textarea class="shift-text" id="shText" readonly></textarea>
+    </section>
+
+    <!-- ============ 画面4: メンバー ============ -->
+    <section id="member" class="screen">
+      <h3>メンバー追加</h3>
+      <div class="toolbar">
+        <div class="field"><label>氏名 <span style="color:var(--over)">*</span></label><input type="text" id="mName" placeholder="例: 山田"></div>
+        <div class="field"><label>カード番号</label><input type="text" id="mId" placeholder="空欄で自動採番"></div>
+        <div class="field"><label>在留資格</label><input type="text" id="mShikaku" value="留学"></div>
+        <div class="field"><label>国籍</label><input type="text" id="mNat" list="natList" placeholder="例: ネパール" style="width:140px"></div>
+        <div class="field"><label>言語（シフト共有）</label><select id="mLang"></select></div>
+        <div class="field"><label>上限(時間/週)</label><input type="number" id="mUpper" value="28" step="0.5" style="width:110px"></div>
+        <div class="field"><label>警告(時間/週)</label><input type="number" id="mWarn" value="26" step="0.5" style="width:110px"></div>
+        <button class="btn" id="mAdd">追加</button>
+      </div>
+      <div class="save-msg" id="mMsg"></div>
+      <div class="hint">監視対象は在留資格「留学」のみ。<b>「留学」の上限は28時間で固定</b>です（40時間は登録できません）。</div>
+      <div class="hint">長期休業中の週40時間は「<b>長期休業</b>」タブで期間を登録してください。期間中だけ自動で40時間になり、<b>期間が終われば自動で28時間に戻ります</b>。ここの上限を40にすると日付と関係なくずっと40時間になり、休業明けの超過を見落とします。</div>
+      <datalist id="natList"><option value="ネパール"><option value="ミャンマー"><option value="ベトナム"><option value="インドネシア"><option value="スリランカ"><option value="バングラデシュ"><option value="中国"><option value="フィリピン"><option value="タイ"><option value="カンボジア"><option value="モンゴル"><option value="韓国"><option value="日本"></datalist>
+      <div class="hint">「言語」は1週間シフトを共有するときの言語です。選んだ言語の一覧に、その人が出ます（空欄の人は日本語の一覧にだけ出ます）。</div>
+      <h3>メンバー一覧</h3>
+      <div id="mList"><div class="loading">読み込み中…</div></div>
+    </section>
+
+    <!-- ============ 画面5: 長期休業 ============ -->
+    <section id="vacation" class="screen">
+      <h3>長期休業期間の登録</h3>
+      <div class="toolbar">
+        <div class="field"><label>名称</label><input type="text" id="vName" placeholder="例: A校 夏休み" style="width:180px"></div>
+        <div class="field"><label>開始日</label><input type="date" id="vFrom"></div>
+        <div class="field"><label>終了日</label><input type="date" id="vTo"></div>
+      </div>
+      <div class="field" style="margin-bottom:12px">
+        <label>対象メンバー（この期間が休業になる人だけを選ぶ）</label>
+        <div id="vTargets" class="chk-list"></div>
+        <div style="display:flex; gap:8px; margin-top:8px">
+          <button class="btn ghost small" id="vAll">全員を選ぶ</button>
+          <button class="btn ghost small" id="vNone">選択を解除</button>
+        </div>
+      </div>
+      <div class="toolbar"><button class="btn" id="vAdd">追加</button></div>
+      <div class="save-msg" id="vMsg"></div>
+      <div class="hint">
+        選んだメンバーだけ、この期間中は上限が<b>自動で週40時間</b>になります（終われば自動で28時間に戻る）。<br>
+        <b>学校によって休業期間は違います。</b>該当しない人を含めると、その人の超過を見落とすので必ず対象を絞ってください。<br>
+        判定は安全側：<b>7日間すべてが休業期間に入っている窓だけ40時間</b>。休業の開始・終了をまたぐ窓は通常の28時間で判定します。<br>
+        <b>メンバー画面の「上限」は変えないでください。</b>休業の40時間はここの期間登録だけで自動的に切り替わります（期間が終われば自動で28時間）。
+      </div>
+      <h3>登録済みの期間</h3>
+      <div id="vList"><div class="loading">読み込み中…</div></div>
+    </section>
+
+    <!-- ============ 画面6: ユーザー（管理者のみ） ============ -->
+    <!-- ============ タイムカード読み取り（テスト中・権限のある人だけ） ============ -->
+    <section id="card" class="screen">
+      <div class="toolbar">
+        <label class="btn cam-btn">カードを撮る<input type="file" id="cardCamera" accept="image/*" capture="environment" hidden></label>
+        <label class="btn ghost">写真を選ぶ（複数可）<input type="file" id="cardPick" accept="image/*" multiple hidden></label>
+        <button class="btn ghost" id="cardRefresh">更新</button>
+      </div>
+      <div class="hint">カードは机に置いて、真上から1枚ずつ撮ってください。撮るのは昨日・今日の打刻がある面です（1〜15日は表、16日〜月末は裏）。16日のカード交換の日は、回収する前に古いカードの表を撮ってください。</div>
+      <div class="hint ng" id="cardPollNote"></div>
+      <div id="cardUploads"></div>
+      <div id="cardArrivals"></div>
+      <button class="btn" id="cardBulk" style="display:none"></button>
+      <div id="cardList"></div>
+    </section>
+
+    <section id="users" class="screen">
+      <h3>ログインユーザーの追加</h3>
+      <div class="toolbar">
+        <div class="field"><label>ユーザーID</label><input type="text" id="uId" placeholder="半角英数 例: office1" style="width:170px" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label>表示名</label><input type="text" id="uName" placeholder="例: 山田" style="width:150px"></div>
+        <div class="field"><label>役割</label><select id="uRole"><option value="入力">入力</option><option value="管理者">管理者</option></select></div>
+        <button class="btn" id="uAdd">追加</button>
+      </div>
+      <div class="save-msg" id="uMsg"></div>
+      <div id="uKeyBox"></div>
+      <div class="hint">
+        アクセスキーは自動生成され、<b>追加した直後の1回だけ</b>表示されます（サーバにはハッシュしか残りません）。<br>
+        控え忘れた場合は一覧の「キー再発行」で新しいキーを発行してください。「役割＝管理者」はこのユーザー画面を使えます。
+      </div>
+      <div id="uCardPerm" style="display:none">
+        <h3>カード読み取りを使える人</h3>
+        <div class="hint">管理者は常に使えます。チェックした入力担当者も「カード確認」画面を使えるようになります。</div>
+        <div id="uCardPermList"></div>
+        <button class="btn small" id="uCardPermSave">保存</button> <span class="save-msg" id="uCardPermMsg"></span>
+      </div>
+      <h3>ユーザー一覧</h3>
+      <div id="uList"><div class="loading">読み込み中…</div></div>
+    </section>
+
+    <!-- ============ 画面8: 通知（管理者のみ） ============ -->
+    <section id="notify" class="screen">
+      <h3>日次通知</h3>
+      <div class="hint">
+        毎朝、<b>超過・上限接近・打刻の未入力</b>のいずれかがある場合にメールでお知らせします。<br>
+        異常が無い日は送信しません（毎日届くと読み飛ばされ、肝心の通知が埋もれるため）。
+      </div>
+      <div class="toolbar" style="margin-top:16px">
+        <div class="field" style="flex:1;min-width:280px">
+          <label>宛先メール（カンマ区切りで複数可）</label>
+          <input type="text" id="nMailTo" placeholder="office@example.com, manager@example.com">
+        </div>
+        <div class="field">
+          <label>未入力とみなす日数</label>
+          <input type="number" id="nMissingDays" min="1" max="30" style="width:110px">
+        </div>
+      </div>
+      <label class="overnight-toggle">
+        <input type="checkbox" id="nEnabled">
+        <span>日次通知を有効にする</span>
+      </label>
+      <div class="toolbar" style="margin-top:14px">
+        <button class="btn" id="nSave">保存</button>
+        <button class="btn ghost" id="nTest">テスト送信</button>
+      </div>
+      <div class="save-msg" id="nMsg"></div>
+    </section>
+
+    <!-- ============ 画面7: 操作ログ（管理者のみ） ============ -->
+    <section id="audit" class="screen">
+      <div class="toolbar">
+        <h3 style="margin:0">操作ログ</h3>
+        <button class="btn ghost small" id="aRefresh">更新</button>
+      </div>
+      <div class="hint">
+        打刻・メンバー・長期休業・ユーザー管理のすべての変更を、誰がいつ行ったかを新しい順に記録しています。<br>
+        打刻の「修正前の値」は打刻ログ側に行として残っており、記録一覧の「履歴」から確認できます。
+      </div>
+      <div id="aList"><div class="loading">読み込み中…</div></div>
+    </section>
+  </main>
+  </div>
+
+  <!-- ============ 変更履歴モーダル ============ -->
+  <div class="modal-wrap" id="histWrap">
+    <div class="modal-card">
+      <h3 id="histTitle">変更履歴</h3>
+      <div id="histBody"><div class="loading">読み込み中…</div></div>
+      <div style="margin-top:16px"><button class="btn ghost" id="histClose">閉じる</button></div>
+    </div>
+  </div>
+
+  <script>
+    // ====== 設定 ======
+    // 接続先。既定は本番の固定デプロイ。テスト環境だけ ?api=preview でプレビュー用デプロイに切り替える
+    // （任意のURLは受け付けない。決まった名前だけ）。
+    const API_URLS = {
+      prod: 'https://script.google.com/macros/s/AKfycbxF0eVxWRR2c70qWYMmng_DjvkCNZgqGB9P-wPH7YygtCjJMgyNYgti0mymwvWOq94/exec',
+      preview: 'https://script.google.com/macros/s/AKfycbz03DSEFChMAVVdahzlLfSGs1cPo8gYKK8QS5yCmYTliCtgXN46NSHHa71NVz_u-Zp2/exec'
+    };
+    const API_PARAM = new URLSearchParams(location.search).get('api') || '';
+    const API_NAME = Object.prototype.hasOwnProperty.call(API_URLS, API_PARAM) ? API_PARAM : 'prod';
+    const API_URL = API_URLS[API_NAME];
+
+    // ====== テナント ======
+    // 顧客ごとに ?t=<テナントID> 付きのURLを配る。
+    // ログイン時にだけサーバへ渡し、以降はトークンが持つテナントで解決される
+    // （ログイン後にURLを書き換えても他社のデータには届かない）。
+    const TENANT_ID = new URLSearchParams(location.search).get('t') || '';
+
+    // ====== セッション ======
+    // トークンは端末の localStorage に保存する（有効期間30日）。
+    // サーバ側は署名を検証するだけで、セッションは保持していない。
+    const SESS_KEY = 'k28.session';
+    let SESSION = null;
+    function loadSession() {
+      try { SESSION = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); }
+      catch (e) { SESSION = null; }
+      return SESSION;
+    }
+    function saveSession(s) { SESSION = s; localStorage.setItem(SESS_KEY, JSON.stringify(s)); }
+    function clearSession() { SESSION = null; localStorage.removeItem(SESS_KEY); dashCacheClear(); }
+
+    // ====== 前回表示のキャッシュ ======
+    // GASは1回の通信に毎回3〜5秒かかる（中身の大小に関係ない固定の待ち）。起動のたびに
+    // 「読み込み中…」で待たせないよう、前回の起動結果を端末に置いて先に出し、裏で最新に差し替える。
+    // 同じ会社・同じユーザー・同じ基準日のときだけ使う（日付が変わったら古い数字は出さない）。
+    // 端末の保存領域が使えない環境（プライベートモード等）では黙って使わない。
+    const DASH_CACHE_KEY = 'k28.dashCache';
+    function dashCacheLoad(today) {
+      try {
+        const c = JSON.parse(localStorage.getItem(DASH_CACHE_KEY) || 'null');
+        if (!c || !SESSION || c.tenantId !== SESSION.tenantId || c.userId !== SESSION.userId) return null;
+        if (!c.data || !c.data.dashboard || c.data.dashboard.today !== today) return null;
+        return c;
+      } catch (e) { return null; }
+    }
+    function dashCacheSave(data) {
+      try {
+        if (!SESSION) return;
+        localStorage.setItem(DASH_CACHE_KEY, JSON.stringify({
+          tenantId: SESSION.tenantId, userId: SESSION.userId, savedAt: Date.now(), data
+        }));
+      } catch (e) { /* 保存できなくても動作には関係ない */ }
+    }
+    function dashCacheClear() { try { localStorage.removeItem(DASH_CACHE_KEY); } catch (e) {} }
+    const token = () => (SESSION && SESSION.token) || '';
+    const isAdmin = () => !!(SESSION && SESSION.role === '管理者');
+
+    // ====== API ======
+    // 認証エラーは token 失効・無効化のいずれか。握りつぶさずログイン画面へ戻す。
+    class AuthError extends Error {}
+    function handleFail(json) {
+      const err = json.authRequired ? new AuthError(json.error || 'ログインが必要です')
+                                    : new Error(json.error || 'APIエラー');
+      if (json.authRequired) { clearSession(); showLogin('セッションの有効期限が切れました。もう一度ログインしてください。'); }
+      throw err;
+    }
+    // GASのWeb Appは /exec → script.googleusercontent.com へのリダイレクト経由で結果を返す。
+    // この2段目がGoogle側の都合で断続的に404のHTMLを返すことがある（スクリプト自体は成功していて、
+    // 実行ログにも「完了」と出る）。JSONでない応答はこの通信障害とみなし、読み取りは自動で読み直す。
+    class GatewayError extends Error {
+      constructor() { super('Googleとの通信が不安定です。しばらく待ってから、もう一度お試しください。'); }
+    }
+    const RETRY_MAX = 3;        // 通信障害の試行回数（初回を含む）
+    // 打ち切りは以前まったく再試行しなかった。起動が2往復あった頃は、やり直すと
+    // 25秒 × 2本 × 3回 まで膨らんで、待たせるだけになったため。
+    // 起動を1往復にした今は、もう一度投げても最悪およそ52秒で収まる。Googleの10〜30秒の
+    // スパイクは投げ直すと引き直しになる（実測で ping は 1.1〜4.4秒に戻る）ので、
+    // 黙って1回やり直すほうが「画面を再読み込みしてください」と突き放すより通る。
+    const TIMEOUT_MAX = 2;      // 打ち切りの試行回数（初回を含む）
+    const RETRY_WAIT_MS = 1500; // 2回目以降の待ち時間（回を追うごとに伸ばす）
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // GASの /exec は Google 側の都合で 1〜30秒 とばらつく（何もしない ping でも同じ）。
+    // 待ち時間に上限が無いと「読み込み中…」のまま永久に止まって見えるので、25秒で打ち切る。
+    // 打ち切りは再試行しない（待てば直る種類ではなく、待ち時間が積み上がるだけのため）。
+    const FETCH_TIMEOUT_MS = 25000;
+    class TimeoutError extends Error {
+      constructor() { super('Googleの応答が返りませんでした。時間をおいて、もう一度お試しください。'); }
+    }
+    async function fetchLimited_(url, opts) {
+      if (typeof AbortController === 'undefined') return fetch(url, opts); // 古い端末は従来どおり
+      const ac = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; ac.abort(); }, FETCH_TIMEOUT_MS);
+      try {
+        return await fetch(url, Object.assign({}, opts || {}, { signal: ac.signal }));
+      } catch (e) {
+        throw timedOut ? new TimeoutError() : e;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 応答をJSONとして読む。HTMLが返ってきた＝上記の通信障害。
+    async function readJson_(res) {
+      const text = await res.text();
+      try { return JSON.parse(text); }
+      catch (e) { throw new GatewayError(); }
+    }
+
+    // 通信の失敗だけ再試行する。業務エラー・認証エラーはそのまま投げる。
+    // 打ち切りと通信障害は原因が別なので、回数も別に数える（片方が他方の枠を食わないように）。
+    // onRetry はやり直しに入ったことを画面に出すため（黙って固まって見えるのを避ける）。
+    async function withRetry_(label, doFetch, onRetry) {
+      let attempt = 0, timeouts = 0, gateways = 0;
+      for (;;) {
+        if (attempt > 0) {
+          if (onRetry) { try { onRetry(attempt); } catch (e) { console.error(e); } }
+          await sleep(RETRY_WAIT_MS * attempt);
+        }
+        attempt++;
+        try { return await doFetch(); }
+        catch (e) {
+          if (e instanceof TimeoutError) {
+            if (++timeouts >= TIMEOUT_MAX) throw e;
+          } else if (e instanceof GatewayError) {
+            if (++gateways >= RETRY_MAX) throw e;
+          } else if (e instanceof TypeError) {
+            // fetch自体の失敗（オフライン等）。待てば直る種類なので通信障害と同じ扱いにする
+            if (++gateways >= RETRY_MAX) throw new GatewayError();
+          } else {
+            throw e;
+          }
+          console.warn(`通信を再試行します (${label}): ${e.message}`);
+        }
+      }
+    }
+
+    async function apiGet(action, params = {}, onRetry) {
+      const q = new URLSearchParams(Object.assign({ action, token: token() }, params)).toString();
+      return withRetry_(action, async () => {
+        const res = await fetchLimited_(API_URL + '?' + q);
+        const json = await readJson_(res);
+        if (!json.ok) handleFail(json);
+        return json.data;
+      }, onRetry);
+    }
+    // 書き込みは自動で再試行しない。同じ打刻が二重に登録されるほうが害が大きいため、
+    // 失敗したことをはっきり伝えて、実行するかどうかは人が決める。
+    async function apiPost(body) {
+      const payload = Object.assign({ token: token() }, body);
+      let res;
+      try { res = await fetchLimited_(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }); }
+      catch (e) { throw new Error(SAVE_UNKNOWN_MSG); }
+      let json;
+      try { json = await readJson_(res); }
+      catch (e) { throw new Error(SAVE_UNKNOWN_MSG); }
+      if (!json.ok) handleFail(json);
+      return json.data;
+    }
+    // 保存は「届いたが応答が返らなかった」可能性があるので、やり直す前に一覧の確認を促す。
+    const SAVE_UNKNOWN_MSG = 'Googleとの通信が不安定で、保存できたかどうか確認できませんでした。'
+      + '画面を再読み込みして一覧を確かめてから、入っていなければもう一度保存してください。';
+
+    // ====== 汎用 ======
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+    const pad2 = (n) => String(n).padStart(2, '0');
+    // replaceAll は iOS 13.4 未満の Safari に無い。ここは起動直後に必ず通るので、
+    // 古いiPadで例外＝白紙にならないよう split/join で書く。
+    const dateInputToApi = (v) => v ? v.split('-').join('/') : '';
+    const apiToDateInput = (v) => v ? v.split('/').join('-') : '';
+    const todayApi = () => { const d = new Date(); return `${d.getFullYear()}/${pad2(d.getMonth()+1)}/${pad2(d.getDate())}`; };
+    const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[c]));
+    function addDaysApi(apiDate, n) {
+      const [y, m, d] = apiDate.split('/').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d) + n * 86400000);
+      return `${dt.getUTCFullYear()}/${pad2(dt.getUTCMonth()+1)}/${pad2(dt.getUTCDate())}`;
+    }
+    // 数字列 → "h:mm"（末尾2桁=分）
+    function digitsToHHMM(d) { if (!d) return ''; const mm = d.slice(-2).padStart(2, '0'); const hh = d.length > 2 ? d.slice(0, -2) : '0'; return `${parseInt(hh,10)}:${mm}`; }
+    // "h:mm" → 数字列
+    function hhmmToDigits(s) { if (!s) return ''; const [h, m] = s.split(':'); return String(Number(h)) + String(m).padStart(2, '0'); }
+    const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    // Core.gs の calcJitsuRodo_ と同じ式（プレビュー用。保存時の値はサーバが再計算する）
+    function calcJitsu(s, e, b, overnight) {
+      const S = toMin(s), E = toMin(e);
+      if (S == null || E == null) return 0;
+      const span = overnight ? (1440 - S + E) : (E - S);
+      return Math.max(0, span - (toMin(b) || 0));
+    }
+    const fmtMin = (min) => { const sg = min < 0 ? '-' : ''; const v = Math.abs(min); return `${sg}${Math.floor(v/60)}:${pad2(v%60)}`; };
+
+    // ====== タブ ======
+    // スマホの「その他」：管理用の画面をタブバーの上に開く。開いた位置は下から積む。
+    function closeMore() {
+      $('nav').classList.remove('more-open');
+      const bd = $('.more-backdrop'); if (bd) bd.remove();
+    }
+    $('#navMore').addEventListener('click', () => {
+      const nav = $('nav');
+      if (nav.classList.contains('more-open')) { closeMore(); return; }
+      nav.classList.add('more-open');
+      const items = $$('nav .nav-sub').filter(b => b.style.display !== 'none');
+      const barH = nav.getBoundingClientRect().height;
+      items.reverse().forEach((b, i) => { b.style.bottom = (barH + 8 + i * 53) + 'px'; });
+      const bd = document.createElement('div');
+      bd.className = 'more-backdrop';
+      bd.addEventListener('click', closeMore);
+      document.body.appendChild(bd);
+    });
+    $$('nav button[data-screen]').forEach(btn => btn.addEventListener('click', () => {
+      closeMore();
+      $$('nav button').forEach(b => b.classList.remove('active'));
+      // 管理用の画面を開いているときは「その他」を選択中に見せる
+      if (btn.classList.contains('nav-sub')) $('#navMore').classList.add('active');
+      window.scrollTo(0, 0);
+      btn.classList.add('active');
+      $$('.screen').forEach(s => s.classList.remove('active'));
+      $('#' + btn.dataset.screen).classList.add('active');
+      if (btn.dataset.screen === 'dash') loadDashboard();   // 開くたび最新を再取得
+      if (btn.dataset.screen === 'input') loadLogList();
+      if (btn.dataset.screen === 'member') loadMemberList();
+      if (btn.dataset.screen === 'shift') loadShift().then(() => { if (!LINE_SETUP) loadLineSetup(); });
+      if (btn.dataset.screen === 'vacation') loadVacations();
+      if (btn.dataset.screen === 'users') { loadUsers(); loadCardPerm(); }
+      if (btn.dataset.screen === 'card') { CARD_POLL = 0; loadCards(); }
+      if (btn.dataset.screen === 'audit') loadAudit();
+      if (btn.dataset.screen === 'notify') loadNotify();
+    }));
+
+    // ====== スマホ用：表をカード表示にする下準備 ======
+    // 各セルに列見出しを data-label で持たせる（CSSがスマホ幅のときだけ見出しを左に出す）。
+    // 表は各画面がその都度 innerHTML で作り直すので、描画のたびに監視で付け直す。
+    // シミュレーションの表と、行数の多いスタッフ詳細（4列で収まる）はそのまま。
+    function labelTables_() {
+      $$('table:not(.sim-table):not(.shift-table):not(.cc-table):not([data-labeled])').forEach(t => {
+        if (t.closest('#detTableWrap')) return;
+        t.setAttribute('data-labeled', '1');
+        t.classList.add('rtable');
+        const heads = Array.from(t.querySelectorAll('thead th')).map(th => th.textContent.trim());
+        t.querySelectorAll('tbody tr').forEach(tr => {
+          Array.from(tr.children).forEach((td, i) => {
+            td.setAttribute('data-label', td.colSpan > 1 ? '' : (heads[i] || ''));
+          });
+        });
+      });
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      let pend = false;
+      new MutationObserver(() => {
+        if (pend) return; pend = true;
+        setTimeout(() => { pend = false; try { labelTables_(); } catch (e) { console.error(e); } }, 0);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // ====== スタッフ一覧（共有・打刻/詳細の選択肢） ======
+    let STAFF = [];
+    // 起動の読み込み中に「打刻入力」を開かれると、スタッフ選択肢がまだ空のことがある。
+    // 記録一覧はこの完了を待ってから読む。
+    let STAFF_READY = Promise.resolve();
+    async function loadStaff() { applyStaff(await apiGet('getStaff')); }
+    // 起動時は getBoot がスタッフ一覧も一緒に持ってくる。取得と反映を分けて、どちらからも使えるようにする。
+    function applyStaff(list) {
+      STAFF = list;
+      const opts = STAFF.map(s => `<option value="${esc(s.staffId)}">${esc(s.name)}（${esc(s.staffId)}）</option>`).join('');
+      $('#inStaff').innerHTML = opts || '<option value="">（在籍者なし）</option>';
+      $('#detStaff').innerHTML = opts || '<option value="">（在籍者なし）</option>';
+    }
+    const staffName = (id) => { const s = STAFF.find(x => x.staffId === id); return s ? s.name : id; };
+
+    // ====== 画面1: ダッシュボード ＋ シミュレーション ======
+    let DASH_TODAY = '';        // 基準日（サーバのAsia/Tokyo当日）
+    const SIM = {};             // staffId -> {upperMin, base, simMins}
+    const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+    // 日付文字列 → エポック日数（内部計算のみ。値は文字列で扱う方針を維持）
+    function epochDayF(apiDate) { const [y, m, d] = apiDate.split('/').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); }
+    function dowJ(ed) { return DOW[((ed % 7) + 4) % 7]; }
+    // その日に働ける枠。Core.gs の calcDailyAllowance_ と同一式（ダッシュボードの「明日働ける残り」もこれ）。
+    // 枠(d) = min(8時間, dを含む7つの窓それぞれの「上限 − d以外の6日の合計」)。
+    // 窓の上限は7日すべてが休業期間なら40時間、それ以外は通常上限。vacRanges は [{fromEd, toEd}]。
+    const DAILY_MAX_MIN = 480;
+    function dailyAllowanceMin(minsByDay, dayEd, upperMin, vacRanges) {
+      const isVac = (ed) => (vacRanges || []).some(v => ed >= v.fromEd && ed <= v.toEd);
+      let best = DAILY_MAX_MIN;
+      for (let s = dayEd - 6; s <= dayEd; s++) {
+        let others = 0, allVac = true;
+        for (let k = 0; k < 7; k++) {
+          const ed = s + k;
+          if (!isVac(ed)) allVac = false;
+          if (ed !== dayEd) others += (minsByDay[ed] || 0);
+        }
+        const limit = allVac ? Math.max(2400, upperMin) : upperMin;
+        if (limit - others < best) best = limit - others;
+      }
+      return best;
+    }
+
+    // ダッシュボード欄の状態表示。やり直し中と失敗を同じ場所に出す。
+    // 前回の表示（キャッシュ・タブ切替前の画面）が出ている間は、カードを消さずに上の一行で知らせる。
+    let DASH_SHOWING = false;   // カードが表示されているか
+    function dashStale(msg, isErr) {
+      const el = $('#dashStale');
+      if (!msg) { el.style.display = 'none'; el.innerHTML = ''; return; }
+      el.style.display = ''; el.className = 'dash-stale' + (isErr ? ' err' : ''); el.innerHTML = msg;
+    }
+    const dashWaiting = () => {
+      if (DASH_SHOWING) { dashStale('最新を読み込み中…（表示は前回の内容です）'); return; }
+      $('#dashCards').innerHTML = '<div class="loading">読み込み中…</div>';
+    };
+    const dashRetrying = () => {
+      if (DASH_SHOWING) { dashStale('Googleの応答が遅いので、もう一度試しています…（表示は前回の内容です）'); return; }
+      $('#dashCards').innerHTML = '<div class="loading">Googleの応答が遅いので、もう一度試しています…</div>';
+    };
+    // 失敗しても手動で押し直せるようにする（「再読み込みしてください」で終わらせない）。
+    // スタッフ一覧をまだ取れていなければ起動からやり直す。
+    function dashFailed(msg) {
+      if (DASH_SHOWING) {
+        // 前回の内容は残し、最新ではないことをはっきり出す
+        dashStale(`⚠ 最新を読み込めませんでした（表示は前回の内容です）: ${esc(msg)} `
+          + '<button class="btn ghost small" id="dashRetry">もう一度読み込む</button>', true);
+        const b = $('#dashRetry');
+        if (b) b.addEventListener('click', () => (STAFF.length ? loadDashboard() : boot()));
+        return;
+      }
+      $('#dashCards').innerHTML = `<div class="loading">エラー: ${esc(msg)}</div>`
+        + '<div style="text-align:center;margin-top:14px"><button class="btn" id="dashRetry">もう一度読み込む</button></div>';
+      const b = $('#dashRetry');
+      if (b) b.addEventListener('click', () => (STAFF.length ? loadDashboard() : boot()));
+    }
+
+    async function loadDashboard() {
+      const today = dateInputToApi($('#dashToday').value) || todayApi();
+      // 別の基準日を開くときは前回の数字を残さない（日付と中身が食い違って見えるため）
+      if (DASH_SHOWING && DASH_TODAY !== today) DASH_SHOWING = false;
+      dashWaiting();
+      try {
+        renderDashboard(await apiGet('getDashboard', { today }, dashRetrying));
+        dashStale('');
+      } catch (e) { dashFailed(e.message); }
+    }
+
+    // 描画だけを切り出す。起動時は getBoot がまとめて取ってきた分をここに渡す。
+    let DASH_CARDS = {};        // staffId -> カード（シミュレーションの材料を持つ）
+    function renderDashboard(d) {
+      DASH_TODAY = d.today;
+      DASH_CARDS = {};
+      d.cards.forEach(c => { DASH_CARDS[c.staffId] = c; });
+      DASH_SHOWING = true;
+      $('#dashBanner').classList.toggle('show', d.anyOver);
+      $('#dashBanner').textContent = d.anyOver ? '⚠ 28時間超過のスタッフがいます' : '';
+      // 「常時40時間」の設定が残っている人がいると、休業が終わっても40時間で判定され続ける。
+      // 期間登録（長期休業タブ）は日付で自動に戻るが、この個別設定だけは自分では戻らないので警告する。
+      const stuck40 = d.cards.filter(c => c.upperMin > 1680);
+      const b40 = $('#dashBanner40');
+      b40.classList.toggle('show', stuck40.length > 0);
+      b40.innerHTML = stuck40.length
+        ? `⚠ 上限が「常時40時間」のままの人がいます: ${stuck40.map(c => esc(c.name)).join('、')}<br>
+           <span style="font-weight:500;font-size:14px">長期休業が終わっても28時間に戻りません。「メンバー」タブの「28時間に戻す」で戻してください。</span>`
+        : '';
+      if (!d.cards.length) { $('#dashCards').innerHTML = '<div class="loading">監視対象（在留資格「留学」の在籍者）がいません。「メンバー」から追加してください。</div>'; return; }
+      $('#dashCards').innerHTML = d.cards.map(c => {
+        const allowClass = c.tomorrowAllowanceMin <= 0 ? 'over' : (c.tomorrowAllowanceMin < 240 ? 'warn' : '');
+        const days = c.lookbackDays || 30;
+        let hist;
+        if (c.overCount30 > 0 && c.worstOver) {
+          const md = c.worstOver.start.split('/');
+          hist = `過去${days}日の超過: ${c.overCount30}回（最悪 ${c.worstOver.hhmm} / ${Number(md[1])}/${Number(md[2])}起算）`;
+        } else {
+          hist = `過去${days}日の超過: なし`;
+        }
+        // 今は超過だが明日は枠がプラス＝回復中（今日は超過、明日には解消の見込み）
+        const recovering = c.status === 'OVER' && c.tomorrowAllowanceMin > 0;
+        const recoverBadge = recovering ? '<span class="badge recover">回復中</span>' : '';
+        return `<div class="card ${c.status}">
+          <div class="top"><span class="name">${esc(c.name)}</span><span class="badges"><span class="badge ${c.status}">${c.status}</span>${recoverBadge}${cardMarkHtml(c.staffId)}</span></div>
+          <div class="metrics">
+            <div class="metric"><div class="k">直近7日 実績（今日まで）</div><div class="v">${c.last7HHMM}</div></div>
+            <div class="metric"><div class="k">明日 働ける残り</div><div class="v ${allowClass}">${c.tomorrowAllowanceHHMM}</div>
+              ${c.weekRoomHHMM ? `<div class="week-room">週の残り ${c.weekRoomHHMM}</div>` : ''}</div>
+          </div>
+          ${recovering ? '<div class="hint" style="margin-top:6px">今日時点で超過中ですが、明日には解消の見込みです（上限まで ' + c.tomorrowAllowanceHHMM + '）。</div>' : ''}
+          <div class="worst">${hist}</div>
+          <button class="btn ghost small sim-btn" data-staff="${esc(c.staffId)}">シミュレーション</button>
+          <div class="sim-panel" id="sim-${esc(c.staffId)}" style="display:none"></div>
+        </div>`;
+      }).join('');
+    }
+
+    // カードのシミュレーション欄を開閉（同時に開くのは1枚）
+    async function toggleSim(staffId) {
+      const panel = document.getElementById('sim-' + staffId);
+      if (!panel) return;
+      const wasOpen = panel.dataset.open === '1';
+      document.querySelectorAll('.sim-panel').forEach(p => { p.style.display = 'none'; p.dataset.open = ''; });
+      if (wasOpen) return; // 再タップで閉じる
+      panel.style.display = 'block'; panel.dataset.open = '1';
+      panel.innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const staff = STAFF.find(s => s.staffId === staffId);
+        const upperMin = staff ? staff.upperMin : 1680;
+        const base = DASH_TODAY;
+        // 枠(翌日以降)に効く直近6日分（base-5..base）の実績と、この人の休業期間。
+        // ダッシュボードのカードが持っているので、GASを呼ばずに即座に開ける。
+        let daily, vacList;
+        const card = DASH_CARDS[staffId];
+        if (card && card.sim) {
+          daily = card.sim.mins; vacList = card.sim.vac;
+        } else {
+          // 旧版のGAS（カードに材料が無い）向けの予備経路
+          const r = await Promise.all([
+            apiGet('getDailyMinutes', { staffId, from: addDaysApi(base, -5), to: base }),
+            apiGet('getVacations')
+          ]);
+          daily = r[0];
+          vacList = r[1].filter(v => v.all || (v.staffIds || []).indexOf(staffId) >= 0);
+        }
+        const simMins = {};
+        Object.keys(daily).forEach(dt => { simMins[epochDayF(dt)] = daily[dt]; });
+        const vacRanges = vacList.map(v => ({ fromEd: epochDayF(v.from), toEd: epochDayF(v.to) }));
+        const rows = [];
+        for (let i = 1; i <= 7; i++) {
+          const date = addDaysApi(base, i);
+          const ed = epochDayF(date);
+          const md = date.split('/');
+          const label = `${Number(md[1])}/${Number(md[2])}(${dowJ(ed)})`;
+          const hOpts = [0,1,2,3,4,5,6,7,8].map(h => `<option value="${h}">${h}</option>`).join('');
+          const mOpts = ['00','15','30','45'].map(m => `<option value="${m}">${m}</option>`).join('');
+          rows.push(`<tr data-ed="${ed}">
+            <td>${label}</td>
+            <td><select class="sim-h">${hOpts}</select>時 <select class="sim-m">${mOpts}</select>分</td>
+            <td class="sim-frame"></td>
+          </tr>`);
+        }
+        panel.innerHTML = `<div class="sim-summary" id="simsum-${esc(staffId)}"></div>
+          <table class="sim-table"><thead><tr><th>日付</th><th>予定</th><th>働ける枠</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+          <div class="hint">予定を入れると、前後の日の枠が即座に変わります（保存はされません・試算専用）。<br>
+            枠は「1日8時間」と「どの連続7日間も28時間（長期休業で7日すべてが休業中なら40時間）」の両方を満たす長さです。</div>`;
+        SIM[staffId] = { upperMin, base, simMins, vacRanges };
+        recalcSim(staffId);
+      } catch (e) { panel.innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+
+    // 予定変更のたびに、それ以降の全行の枠を再計算（GASは呼ばない）
+    function recalcSim(staffId) {
+      const st = SIM[staffId]; if (!st) return;
+      const panel = document.getElementById('sim-' + staffId);
+      const trs = Array.from(panel.querySelectorAll('tbody tr'));
+      // 先に全行の予定を simMins へ反映（枠は直前6日を見るため順序依存）
+      trs.forEach(tr => {
+        const ed = Number(tr.dataset.ed);
+        const h = Number(tr.querySelector('.sim-h').value);
+        const m = Number(tr.querySelector('.sim-m').value);
+        st.simMins[ed] = h * 60 + m;
+      });
+      let worst = null;
+      trs.forEach(tr => {
+        const ed = Number(tr.dataset.ed);
+        const frame = dailyAllowanceMin(st.simMins, ed, st.upperMin, st.vacRanges);
+        const planned = st.simMins[ed] || 0;
+        const cell = tr.querySelector('.sim-frame');
+        tr.classList.remove('over');
+        if (frame <= 0) {
+          cell.innerHTML = '<span class="ng">出勤不可</span>';
+          tr.classList.add('over');
+        } else if (planned > frame) {
+          cell.innerHTML = `枠 ${fmtMin(frame)} <span class="ng">（超過！）</span>`;
+          tr.classList.add('over');
+        } else {
+          cell.textContent = `枠 ${fmtMin(frame)}`;
+        }
+        // 超過（予定>枠 または 枠<=0で予定あり）を記録
+        if ((frame <= 0 && planned > 0) || (frame > 0 && planned > frame)) {
+          if (!worst) worst = tr.querySelector('td').textContent;
+        }
+      });
+      const sum = document.getElementById('simsum-' + staffId);
+      if (sum) {
+        if (worst) { sum.className = 'sim-summary over'; sum.textContent = `⚠ ${worst} の予定が枠を超えます`; }
+        else { sum.className = 'sim-summary'; sum.textContent = '予定を入れて、働ける枠の推移を確認できます'; }
+      }
+    }
+
+    // カード内のボタン/プルダウンはイベント委譲（カード再描画に強い）
+    $('#dashCards').addEventListener('click', (e) => {
+      const b = e.target.closest('.sim-btn');
+      if (b) toggleSim(b.dataset.staff);
+    });
+    $('#dashCards').addEventListener('change', (e) => {
+      const panel = e.target.closest('.sim-panel');
+      if (panel && (e.target.classList.contains('sim-h') || e.target.classList.contains('sim-m'))) {
+        recalcSim(panel.id.replace('sim-', ''));
+      }
+    });
+
+    // ====== 画面2: 打刻入力 ======
+    const timeDigits = { start: '', end: '', brk: '' };
+    let activeTime = null;
+    let editingLogId = null; // 非nullなら編集モード
+    function renderTimeBoxes() {
+      $$('.timebox').forEach(box => {
+        const key = box.dataset.time;
+        const hhmm = digitsToHHMM(timeDigits[key]);
+        box.innerHTML = hhmm ? esc(hhmm) : '<span class="ph">--:--</span>';
+        box.classList.toggle('active', activeTime === key);
+      });
+      $('#jitsuPrev').textContent = fmtMin(calcJitsu(
+        digitsToHHMM(timeDigits.start), digitsToHHMM(timeDigits.end), digitsToHHMM(timeDigits.brk),
+        $('#inOvernight').checked));
+    }
+    $$('.timebox').forEach(box => box.addEventListener('click', () => {
+      activeTime = box.dataset.time;
+      $('#kpTarget').textContent = ({ start: '開始', end: '終了', brk: '休憩' })[activeTime] + ' を入力中';
+      renderTimeBoxes();
+    }));
+    $('#keypad').addEventListener('click', (e) => {
+      const k = e.target.dataset.k; if (!k) return;
+      if (!activeTime) { $('#kpTarget').textContent = 'まず入力する枠を選んでください'; return; }
+      let d = timeDigits[activeTime];
+      if (k === 'clear') d = ''; else if (k === 'back') d = d.slice(0, -1); else if (d.length < 4) d += k;
+      timeDigits[activeTime] = d; renderTimeBoxes();
+    });
+
+    function resetInputForm() {
+      timeDigits.start = timeDigits.end = timeDigits.brk = ''; activeTime = null; editingLogId = null;
+      $('#inOvernight').checked = false;
+      $('#saveBtn').textContent = '保存';
+      $('#cancelEditBtn').style.display = 'none';
+      $('#editNote').classList.remove('show');
+      renderTimeBoxes();
+    }
+    $('#cancelEditBtn').addEventListener('click', () => { resetInputForm(); $('#saveMsg').style.display = 'none'; });
+
+    async function saveLog() {
+      const staffId = $('#inStaff').value;
+      const date = dateInputToApi($('#inDate').value);
+      if (!staffId || !date) { alert('スタッフと日付を選んでください'); return; }
+      const start = digitsToHHMM(timeDigits.start), end = digitsToHHMM(timeDigits.end), brk = digitsToHHMM(timeDigits.brk);
+      const verb = editingLogId ? '更新' : '保存';
+      const msg = $('#saveMsg'), btn = $('#saveBtn');
+      const origText = btn.textContent;
+      // 保存中：ボタンを無効化（二度押し防止）＋「保存中…」を明示
+      btn.disabled = true; btn.textContent = verb + '中…';
+      msg.className = 'save-msg saving';
+      msg.innerHTML = `<span class="spinner"></span>${verb}しています…`;
+      try {
+        let r;
+        const overnight = $('#inOvernight').checked;
+        if (editingLogId) r = await apiPost({ action: 'updateLog', logId: editingLogId, staffId, date, start, end, brk, overnight });
+        else r = await apiPost({ action: 'addLog', staffId, date, start, end, brk, overnight });
+        // この日を含む窓が28hを超えないか（ブロックしない）
+        const det = await apiGet('getStaffDetail', { staffId, from: addDaysApi(date, -6), to: date, today: date });
+        const overWins = det.windows.filter(w => w.status === 'OVER' && w.startDate <= date && date <= w.endDate);
+        // 同日に別の打刻がある場合の注意（合算される旨）。保存はブロックしない。
+        const dup = r.warning ? `<br>⚠ ${esc(r.warning)}` : '';
+        if (overWins.length) {
+          msg.className = 'save-msg over';
+          msg.innerHTML = `✓ ${verb}しました（実労働 ${r.jitsuHHMM}）。${dup}<br>⚠ この内容で次の窓が28時間を超えます:<br>` +
+            overWins.map(w => `・${w.startDate}〜${w.endDate}　合計 <b>${w.sumHHMM}</b>`).join('<br>');
+        } else if (r.warning) {
+          msg.className = 'save-msg warn';
+          msg.innerHTML = `✓ ${verb}しました（実労働 ${r.jitsuHHMM}）。${dup}`;
+        } else {
+          msg.className = 'save-msg ok';
+          msg.textContent = `✓ ${verb}しました（実労働 ${r.jitsuHHMM}）。28時間超過の窓は発生していません。`;
+        }
+        resetInputForm();
+        await loadLogList();
+        loadDashboard(); // 保存/更新をダッシュボードへ即反映
+      } catch (e) {
+        // 検証エラーは複数行で返る（errs.join('\n')）ので改行を活かす
+        msg.className = 'save-msg over';
+        msg.innerHTML = 'エラー: ' + esc(e.message).replace(/\n/g, '<br>');
+        btn.textContent = origText; // 失敗時はボタン文言を戻す（成功時はresetInputFormが戻す）
+      } finally { btn.disabled = false; }
+    }
+    $('#saveBtn').addEventListener('click', saveLog);
+
+    // 記録一覧（選択スタッフの直近30日）
+    async function loadLogList() {
+      await STAFF_READY.catch(() => {});   // 選択肢が入る前に開かれても空表示にならないように
+      const staffId = $('#inStaff').value;
+      $('#logListTitle').textContent = staffId ? `${staffName(staffId)}さんの記録（直近30日）` : '記録一覧';
+      if (!staffId) { $('#logList').innerHTML = '<div class="loading">スタッフを選ぶと記録が表示されます。</div>'; return; }
+      const base = dateInputToApi($('#inDate').value) || todayApi();
+      $('#logList').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const logs = await apiGet('getLogs', { staffId, from: addDaysApi(base, -30), to: addDaysApi(base, 1) });
+        if (!logs.length) { $('#logList').innerHTML = '<div class="loading">この期間の記録はありません。</div>'; return; }
+        logs.sort((a, b) => a.date < b.date ? 1 : -1); // 新しい順
+        $('#logList').innerHTML = `<table><thead><tr><th>日付</th><th>開始</th><th>終了</th><th>休憩</th><th class="num">実労働</th><th>入力者</th><th>操作</th></tr></thead><tbody>${
+          logs.map(l => `<tr>
+            <td>${l.date}${l.prevLogId ? ' <span class="hint" style="display:inline">修正済</span>' : ''}</td>
+            <td>${esc(l.start || '休')}</td>
+            <td>${l.overnight ? '<span class="ov-mark">翌</span> ' : ''}${esc(l.end || '')}</td>
+            <td>${esc(l.brk || '')}</td>
+            <td class="num">${fmtMin(l.jitsuMin)}</td>
+            <td>${esc(l.by || '—')}</td>
+            <td><div class="row-actions">
+              <button class="btn ghost small" data-edit="${l.logId}" data-date="${l.date}" data-s="${esc(l.start)}" data-e="${esc(l.end)}" data-b="${esc(l.brk)}" data-ov="${l.overnight ? '1' : ''}">編集</button>
+              <button class="btn danger small" data-del="${l.logId}" data-date="${l.date}">削除</button>
+              ${l.prevLogId ? `<button class="btn ghost small" data-hist="${l.logId}" data-date="${l.date}">履歴</button>` : ''}
+            </div></td></tr>`).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#logList').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    // 変更履歴（打刻ログの系譜）。修正前の値・修正した人・日時をそのまま提示できる体裁にする。
+    async function showHistory(logId, dateLabel) {
+      $('#histWrap').classList.add('show');
+      $('#histTitle').textContent = `変更履歴（${dateLabel}）`;
+      $('#histBody').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const h = await apiGet('getLogHistory', { logId });
+        $('#histBody').innerHTML = `<table><thead><tr><th>#</th><th>日付</th><th>開始</th><th>終了</th><th>休憩</th><th class="num">実労働</th><th>入力者</th><th>登録日時</th><th>状態</th></tr></thead><tbody>${
+          h.map((v, i) => `<tr class="${v.state === '有効' ? '' : 'voided'}">
+            <td>${i + 1}</td><td>${esc(v.date)}</td><td>${esc(v.start || '休')}</td>
+            <td>${v.overnight ? '<span class="ov-mark">翌</span> ' : ''}${esc(v.end)}</td><td>${esc(v.brk)}</td>
+            <td class="num">${esc(v.jitsuHHMM)}</td><td>${esc(v.by || '—')}</td><td>${esc(v.at || '—')}</td>
+            <td>${v.state === '有効'
+              ? '<b>現行</b>'
+              : `${esc(v.state)}<br><span class="hint" style="display:inline">${esc(v.voidedBy || '—')} / ${esc(v.voidedAt || '—')}</span>`}</td>
+          </tr>`).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#histBody').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    $('#histClose').addEventListener('click', () => $('#histWrap').classList.remove('show'));
+    $('#histWrap').addEventListener('click', (e) => {
+      if (e.target === $('#histWrap')) $('#histWrap').classList.remove('show');
+    });
+
+    $('#logList').addEventListener('click', async (e) => {
+      const ed = e.target.dataset.edit, del = e.target.dataset.del, hist = e.target.dataset.hist;
+      if (hist) { showHistory(hist, e.target.dataset.date); return; }
+      if (ed) {
+        editingLogId = ed;
+        $('#inDate').value = apiToDateInput(e.target.dataset.date);
+        timeDigits.start = hhmmToDigits(e.target.dataset.s);
+        timeDigits.end = hhmmToDigits(e.target.dataset.e);
+        timeDigits.brk = hhmmToDigits(e.target.dataset.b);
+        $('#inOvernight').checked = e.target.dataset.ov === '1';
+        activeTime = null; renderTimeBoxes();
+        $('#saveBtn').textContent = '更新';
+        $('#cancelEditBtn').style.display = 'inline-block';
+        $('#editNote').classList.add('show');
+        $('#editNote').textContent = `編集中: ${e.target.dataset.date} の記録を修正しています`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (del) {
+        if (!confirm(`${e.target.dataset.date} の記録を削除しますか？`)) return;
+        try { await apiPost({ action: 'deleteLog', logId: del }); await loadLogList(); loadDashboard(); }
+        catch (err) { alert('削除エラー: ' + err.message); }
+      }
+    });
+    $('#inOvernight').addEventListener('change', renderTimeBoxes); // 実労働プレビューを即時更新
+    $('#inStaff').addEventListener('change', loadLogList);
+    $('#inDate').addEventListener('change', loadLogList);
+
+    // ====== 画面3: スタッフ詳細 ======
+    async function loadDetail() {
+      const staffId = $('#detStaff').value;
+      const from = dateInputToApi($('#detFrom').value), to = dateInputToApi($('#detTo').value);
+      if (!staffId || !from || !to) { alert('スタッフと期間を選んでください'); return; }
+      $('#detTableWrap').innerHTML = '<div class="loading">読み込み中…</div>'; $('#detSummary').innerHTML = '';
+      try {
+        const d = await apiGet('getStaffDetail', { staffId, from, to, today: todayApi() });
+        const s = d.summary;
+        $('#detSummary').innerHTML = `
+          <div class="s"><div class="k">月合計</div><div class="v">${s.totalHHMM}</div></div>
+          <div class="s"><div class="k">超過窓数</div><div class="v" style="color:${s.overCount?'var(--over)':'inherit'}">${s.overCount}</div></div>
+          <div class="s"><div class="k">最大窓</div><div class="v">${s.maxWindowHHMM}</div><div class="k">${s.maxWindowStart||''}起算</div></div>`;
+        $('#detTableWrap').innerHTML = `<table><thead><tr><th>日付（起算）</th><th class="num">当日 実労働</th><th class="num">7日合計</th><th>判定</th></tr></thead><tbody>${
+          d.windows.map(w => {
+            const dayMin = w.days[0] ? w.days[0].minsHHMM : '0:00';
+            const tag = w.inProgress ? '<span class="tag PROG">進行中</span>' : `<span class="tag ${w.status}">${w.status}</span>`;
+            const vac = w.inVacation ? ' <span class="tag" style="background:#0891b2">休業40h</span>' : '';
+            return `<tr class="${w.inProgress ? '' : w.status}"><td>${w.startDate}</td><td class="num">${dayMin}</td><td class="num"><b>${w.sumHHMM}</b></td><td>${tag}${vac}${w.inProgress ? ` <span class="hint">残り${fmtMin(w.remainingToUpper)}</span>` : ''}</td></tr>`;
+          }).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#detTableWrap').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    $('#detShow').addEventListener('click', loadDetail);
+
+    // ====== 1週間シフト ======
+    // 明日から7日分の「働ける上限」を、ダッシュボードと同じ式（dailyAllowanceMin）で出す。
+    // GASは新しく呼ばない。getDashboard のカードが持つ直近6日の実績・休業・上限だけで計算できる。
+    //
+    // SHIFT_PURE_BEGIN（ここから SHIFT_PURE_END までは test/core.test.js が抜き出して検証する）
+    const SHIFT_START_MIN = 420;   // 始業 7:00（会社の始業時刻）
+    const SHIFT_DAYS = 7;
+    // 表示は5分単位に切り捨てる（上限を超えない側に丸める）
+    const floor5 = (m) => Math.max(0, Math.floor(m / 5) * 5);
+    const hm = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+    function edToApi(ed) {
+      const dt = new Date(ed * 86400000);
+      return `${dt.getUTCFullYear()}/${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${String(dt.getUTCDate()).padStart(2, '0')}`;
+    }
+    function apiToEd(apiDate) { const [y, m, d] = apiDate.split('/').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); }
+
+    /**
+     * 1人分の7日間。各日は「その日だけ働いた場合の上限」（案A：間の日は0時間として計算）。
+     * totalMax は、前の日から順に上限まで入れていったときの7日合計＝この7日で働ける合計の最大。
+     * （窓はどれも連続7日・同じ長さなので、前から詰める方法で最大になる）
+     * @param card    getDashboard のカード（sim.mins は 'yyyy/MM/dd'→分、sim.vac は {from,to}）
+     * @param baseEd  基準日（エポック日数）。この翌日から7日分を出す。
+     * @param allowFn dailyAllowanceMin
+     */
+    function buildWeekShift(card, baseEd, allowFn) {
+      const mins = {};
+      const sm = (card.sim && card.sim.mins) || {};
+      Object.keys(sm).forEach(k => { mins[apiToEd(k)] = Number(sm[k]) || 0; });
+      const vac = ((card.sim && card.sim.vac) || []).map(v => ({ fromEd: apiToEd(v.from), toEd: apiToEd(v.to) }));
+      const upper = Number(card.upperMin) || 1680;
+      const days = [];
+      for (let k = 1; k <= SHIFT_DAYS; k++) {
+        const ed = baseEd + k;
+        days.push({ ed, min: floor5(allowFn(mins, ed, upper, vac)) });
+      }
+      const plan = Object.assign({}, mins);
+      let total = 0, total2 = 0;
+      for (let k = 1; k <= SHIFT_DAYS; k++) {
+        const ed = baseEd + k;
+        const g = floor5(allowFn(plan, ed, upper, vac));
+        plan[ed] = g; total += g;
+        if (k === 2) total2 = total;  // 明日・あさっての2日で働ける合計の最大（同じく前から詰める）
+      }
+      return { staffId: card.staffId, name: card.name, lang: card.lang || '', days, totalMax: total, total2Max: total2, todayMin: mins[baseEd] || 0 };
+    }
+
+    // 言語ごとの文型。**言語を増やすときは、ここに1つ足すだけ**（項目がそろっているかはテストが確かめる）。
+    //   label  … メンバー画面の選択肢とシートの「言語」欄に入る名前
+    //   nat    … この国籍を入れたとき、言語が空欄なら自動でこの言語にする
+    //   dur    … 時間の長さ（「7:00」と書くと時刻に見えるので、必ず「7時間」の形にする）
+    //   date   … 日付の書き方 / cell … 1日分「7:00〜15:00＋休憩（実働8時間まで）」
+    // 名前・数字は差し込むだけなので、訳すのは決まった文だけ。数字は算用数字にそろえる。
+    const durWith = (hUnit, mUnit, sep) => (min) => {
+      const h = Math.floor(min / 60), m = min % 60;
+      return m ? `${h}${sep}${hUnit}${sep}${m}${sep}${mUnit}` : `${h}${sep}${hUnit}`;
+    };
+    const SHIFT_LANGS = {
+      ja: {
+        label: '日本語', native: '日本語', nat: ['日本'],
+        dow: ['日', '月', '火', '水', '木', '金', '土'],
+        bullet: '・',
+        title: '【働ける時間の上限】（シフト表ではありません）',
+        asof: (d) => `${d}までの記録で計算`,
+        notes: [
+          '7日間の合計に上限があります（各自の「7日合計」まで）。毎日この時間を働けるわけではありません。',
+          '前の日に働くと、あとの日の上限は減ります。',
+          '始業は7:00。時間は実働で、休憩は含みません。休憩をとると、終わる時刻はその分おそくなります。',
+          '毎日の記録で変わります。'
+        ],
+        off: '✕ 出勤不可',
+        dur: durWith('時間', '分', ''),
+        date: (m, d, w) => `${m}/${d}(${w})`,
+        cell: (s, e, dur) => `${s}〜${e}＋休憩（実働${dur}まで）`,
+        total: (h) => `7日合計 最大${h}`,
+        totals: '7日合計',
+        fix: '【訂正】'
+      },
+      ne: {
+        label: 'ネパール語', native: 'नेपाली', nat: ['ネパール'], checked: false,
+        dow: ['आइत', 'सोम', 'मंगल', 'बुध', 'बिहि', 'शुक्र', 'शनि'],
+        bullet: '• ',
+        title: '【काम गर्न मिल्ने अधिकतम समय】(सिफ्ट तालिका होइन)',
+        asof: (d) => `${d} सम्मको रेकर्ड अनुसार`,
+        notes: [
+          '7 दिनको जम्मा समयको सीमा छ (आफ्नो "7 दिनको जम्मा" सम्म मात्र)। हरेक दिन यति समय काम गर्न मिल्दैन।',
+          'अघिल्लो दिन काम गरेमा पछिका दिनको अधिकतम समय घट्छ।',
+          'काम बिहान 7:00 बजे सुरु हुन्छ। देखाइएको समय काम गर्ने समय मात्र हो, ब्रेक समय समावेश छैन। ब्रेक लिएमा काम सकिने समय त्यति नै ढिलो हुन्छ।',
+          'यो समय हरेक दिनको रेकर्ड अनुसार परिवर्तन हुन सक्छ।'
+        ],
+        off: '✕ काम गर्न मिल्दैन',
+        dur: durWith('घण्टा', 'मिनेट', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + ब्रेक (बढीमा ${dur} काम)`,
+        total: (h) => `7 दिनको जम्मा अधिकतम ${h}`,
+        totals: '7 दिनको जम्मा',
+        fix: '【सच्याइएको】'
+      },
+      my: {
+        label: 'ミャンマー語', native: 'မြန်မာ', nat: ['ミャンマー'], checked: false,
+        dow: ['တနင်္ဂနွေ', 'တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ'],
+        bullet: '• ',
+        title: '【အလုပ်လုပ်နိုင်သည့် အများဆုံးအချိန်】(အလုပ်ချိန်ဇယား မဟုတ်ပါ)',
+        asof: (d) => `${d} အထိ မှတ်တမ်းဖြင့် တွက်ထားပါသည်`,
+        notes: [
+          '7 ရက် စုစုပေါင်းအချိန်တွင် ကန့်သတ်ချက် ရှိပါသည် (မိမိ၏ "7 ရက် စုစုပေါင်း" အထိသာ)။ နေ့တိုင်း ဤအချိန်အတိုင်း အလုပ်လုပ်၍ မရပါ။',
+          'ရှေ့ရက်တွင် အလုပ်လုပ်လျှင် နောက်ရက်များ၏ အများဆုံးအချိန် လျော့သွားပါသည်။',
+          'အလုပ်စချိန်မှာ မနက် 7:00 ဖြစ်ပါသည်။ ပြထားသောအချိန်မှာ အလုပ်လုပ်ချိန်သာ ဖြစ်ပြီး နားချိန် မပါဝင်ပါ။ နားချိန်ယူလျှင် အလုပ်ပြီးချိန် ထိုအချိန်စာ နောက်ကျပါမည်။',
+          'နေ့စဉ် မှတ်တမ်းအလိုက် ပြောင်းလဲနိုင်ပါသည်။'
+        ],
+        off: '✕ အလုပ်လုပ်၍ မရပါ',
+        dur: durWith('နာရီ', 'မိနစ်', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + နားချိန် (အလုပ် အများဆုံး ${dur})`,
+        total: (h) => `7 ရက် စုစုပေါင်း အများဆုံး ${h}`,
+        totals: '7 ရက် စုစုပေါင်း',
+        fix: '【ပြင်ဆင်ချက်】'
+      },
+      // 英語は事務所で読んで確かめられるので checked を付けない（確認済み扱い）
+      en: {
+        label: '英語', native: 'English', nat: ['アメリカ', 'イギリス', 'オーストラリア', 'カナダ', 'ニュージーランド'],
+        dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+        bullet: '- ',
+        title: '[Maximum working hours] (not a shift schedule)',
+        asof: (d) => `Based on work records up to ${d}`,
+        notes: [
+          'There is a limit on your 7-day total (see "7-day total"). You cannot work these hours every day.',
+          'Working on earlier days lowers the limit for later days.',
+          'Work starts at 7:00. Hours shown are working time only, not counting breaks. If you take a break, you finish later by that amount.',
+          'This is updated daily based on work records.'
+        ],
+        off: '✕ No work allowed',
+        dur: durWith('h', 'm', ''),
+        date: (m, d, w) => `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1]} ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + break (max ${dur} of work)`,
+        total: (h) => `7-day total: max ${h}`,
+        totals: '7-day total',
+        fix: '[Correction]'
+      },
+      // checked: false … AI の訳で、まだその国の人に読んでもらっていない（画面に注意が出る）。確認できたら消す。
+      th: {
+        label: 'タイ語', native: 'ไทย', nat: ['タイ'], checked: false,
+        dow: ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'],
+        bullet: '• ',
+        title: '【เวลาทำงานสูงสุดที่ทำได้】(ไม่ใช่ตารางกะงาน)',
+        asof: (d) => `คำนวณจากบันทึกการทำงานถึง ${d}`,
+        notes: [
+          'เวลารวม 7 วันมีขีดจำกัด (ไม่เกิน "รวม 7 วัน" ของแต่ละคน) ไม่สามารถทำงานเต็มเวลานี้ได้ทุกวัน',
+          'ถ้าทำงานในวันก่อนหน้า เวลาสูงสุดของวันหลัง ๆ จะลดลง',
+          'เริ่มงานเวลา 7:00 น. เวลาที่แสดงเป็นเวลาทำงานจริงเท่านั้น ไม่รวมเวลาพัก ถ้าพัก เวลาเลิกงานจะเลื่อนออกไปตามเวลาที่พัก',
+          'ข้อมูลนี้เปลี่ยนแปลงทุกวันตามบันทึกการทำงาน'
+        ],
+        off: '✕ ทำงานไม่ได้',
+        dur: durWith('ชม.', 'นาที', ' '),
+        date: (m, d, w) => `${d} ${['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + พัก (ทำงานสูงสุด ${dur})`,
+        total: (h) => `รวม 7 วัน สูงสุด ${h}`,
+        totals: 'รวม 7 วัน',
+        fix: '【แก้ไข】'
+      },
+      vi: {
+        label: 'ベトナム語', native: 'Tiếng Việt', nat: ['ベトナム'], checked: false,
+        dow: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+        bullet: '- ',
+        title: '[Số giờ làm việc tối đa] (không phải lịch làm việc)',
+        asof: (d) => `Tính theo dữ liệu chấm công đến ${d}`,
+        notes: [
+          'Tổng số giờ trong 7 ngày có giới hạn (tối đa bằng "Tổng 7 ngày" của mỗi người). Không được ngày nào cũng làm đủ số giờ này.',
+          'Nếu làm việc vào những ngày trước, số giờ tối đa của những ngày sau sẽ giảm.',
+          'Giờ bắt đầu làm là 7:00. Số giờ ghi ở đây là thời gian làm việc thực tế, không tính giờ nghỉ. Nếu nghỉ giải lao, giờ tan làm sẽ muộn hơn tương ứng.',
+          'Thông tin này thay đổi hằng ngày theo dữ liệu chấm công.'
+        ],
+        off: '✕ Không được đi làm',
+        dur: durWith('tiếng', 'phút', ' '),
+        date: (m, d, w) => `${d} thg ${m} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + giờ nghỉ (làm tối đa ${dur})`,
+        total: (h) => `Tổng 7 ngày: tối đa ${h}`,
+        totals: 'Tổng 7 ngày',
+        fix: '[Đính chính]'
+      },
+      id: {
+        label: 'インドネシア語', native: 'Bahasa Indonesia', nat: ['インドネシア'], checked: false,
+        dow: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+        bullet: '- ',
+        title: '[Jam kerja maksimal] (bukan jadwal shift)',
+        asof: (d) => `Dihitung dari catatan kerja sampai ${d}`,
+        notes: [
+          'Total 7 hari ada batasnya (maksimal sesuai "Total 7 hari" masing-masing). Tidak boleh bekerja sebanyak jam ini setiap hari.',
+          'Jika bekerja di hari sebelumnya, batas jam di hari berikutnya berkurang.',
+          'Kerja mulai pukul 7:00. Jam yang ditulis hanya jam kerja, tidak termasuk istirahat. Jika istirahat, jam pulang menjadi lebih lambat sebanyak waktu istirahat.',
+          'Informasi ini berubah setiap hari sesuai catatan kerja.'
+        ],
+        off: '✕ Tidak boleh kerja',
+        dur: durWith('jam', 'menit', ' '),
+        date: (m, d, w) => `${d} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + istirahat (kerja maks. ${dur})`,
+        total: (h) => `Total 7 hari: maks. ${h}`,
+        totals: 'Total 7 hari',
+        fix: '[Koreksi]'
+      },
+      tl: {
+        label: 'タガログ語', native: 'Filipino', nat: ['フィリピン'], checked: false,
+        dow: ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'],
+        bullet: '- ',
+        title: '[Pinakamaraming oras ng trabaho] (hindi ito shift schedule)',
+        asof: (d) => `Batay sa record ng trabaho hanggang ${d}`,
+        notes: [
+          'May limit ang kabuuang oras sa 7 araw (hanggang sa iyong "Kabuuan ng 7 araw" lang). Hindi puwedeng magtrabaho nang ganito katagal araw-araw.',
+          'Kapag nagtrabaho ka sa mga naunang araw, bababa ang limit sa mga susunod na araw.',
+          'Nagsisimula ang trabaho nang 7:00. Oras ng trabaho lang ang nakasulat, hindi kasama ang break. Kapag nag-break ka, mahuhuli rin ang oras ng uwian ayon sa haba ng break.',
+          'Nagbabago ito araw-araw ayon sa record ng trabaho.'
+        ],
+        off: '✕ Bawal magtrabaho',
+        dur: durWith('oras', 'minuto', ' '),
+        date: (m, d, w) => `${['Ene','Peb','Mar','Abr','May','Hun','Hul','Ago','Set','Okt','Nob','Dis'][m - 1]} ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + break (hanggang ${dur} na trabaho)`,
+        total: (h) => `Kabuuan ng 7 araw: hanggang ${h}`,
+        totals: 'Kabuuan ng 7 araw',
+        fix: '[Pagwawasto]'
+      },
+      zh: {
+        label: '中国語', native: '中文', nat: ['中国'], checked: false,
+        dow: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+        bullet: '• ',
+        title: '【可工作时间上限】（不是排班表）',
+        asof: (d) => `根据截至${d}的记录计算`,
+        notes: [
+          '7天合计有上限（以各自的“7天合计”为准）。不能每天都工作这么长时间。',
+          '前几天工作的话，后面几天的上限会减少。',
+          '7:00开始上班。显示的是实际工作时间，不含休息。休息的话，下班时间会相应推迟。',
+          '每天根据工作记录更新。'
+        ],
+        off: '✕ 不能上班',
+        dur: durWith('小时', '分钟', ''),
+        date: (m, d, w) => `${m}月${d}日(${w})`,
+        cell: (s, e, dur) => `${s}～${e}＋休息（最多工作${dur}）`,
+        total: (h) => `7天合计 最多${h}`,
+        totals: '7天合计',
+        fix: '【更正】'
+      },
+      ko: {
+        label: '韓国語', native: '한국어', nat: ['韓国'], checked: false,
+        dow: ['일', '월', '화', '수', '목', '금', '토'],
+        bullet: '• ',
+        title: '【근무 가능 시간 상한】(근무표가 아닙니다)',
+        asof: (d) => `${d}까지의 기록으로 계산`,
+        notes: [
+          '7일 합계에 상한이 있습니다(각자의 "7일 합계"까지). 매일 이 시간만큼 일할 수 있는 것은 아닙니다.',
+          '앞선 날에 일하면 그 이후 날의 상한이 줄어듭니다.',
+          '업무 시작은 7:00입니다. 표시된 시간은 실제 근무 시간이며 휴게 시간은 포함되지 않습니다. 휴게 시간을 가지면 끝나는 시간이 그만큼 늦어집니다.',
+          '매일 기록에 따라 바뀝니다.'
+        ],
+        off: '✕ 근무 불가',
+        dur: (min) => (min % 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min / 60}시간`),
+        date: (m, d, w) => `${m}/${d}(${w})`,
+        cell: (s, e, dur) => `${s}~${e} + 휴게 시간 (최대 ${dur} 근무)`,
+        total: (h) => `7일 합계 최대 ${h}`,
+        totals: '7일 합계',
+        fix: '【정정】'
+      },
+      si: {
+        label: 'シンハラ語', native: 'සිංහල', nat: ['スリランカ'], checked: false,
+        dow: ['ඉරි', 'සඳු', 'අඟ', 'බදා', 'බ්‍රහ', 'සිකු', 'සෙන'],
+        bullet: '• ',
+        title: '【වැඩ කළ හැකි උපරිම කාලය】(මෙය වැඩ මුර කාලසටහනක් නොවේ)',
+        asof: (d) => `${d} දක්වා වාර්තා අනුව ගණනය කර ඇත`,
+        notes: [
+          'දින 7 ක මුළු කාලයට සීමාවක් ඇත (ඔබේ "දින 7 එකතුව" දක්වා පමණි). සෑම දිනකම මෙපමණ කාලයක් වැඩ කළ නොහැක.',
+          'කලින් දිනවල වැඩ කළහොත් පසු දිනවල උපරිම කාලය අඩු වේ.',
+          'වැඩ ආරම්භය උදේ 7:00 ට. පෙන්වා ඇත්තේ වැඩ කරන කාලය පමණි, විවේක කාලය ඇතුළත් නොවේ. විවේකයක් ගත්තොත් වැඩ අවසන් වන වේලාව ඒ තරමට පසු වේ.',
+          'මෙය දිනපතා වාර්තා අනුව වෙනස් වේ.'
+        ],
+        off: '✕ වැඩ කළ නොහැක',
+        dur: durWith('පැය', 'මිනිත්තු', ' '),
+        date: (m, d, w) => `${m}/${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + විවේකය (උපරිම වැඩ ${dur})`,
+        total: (h) => `දින 7 එකතුව: උපරිම ${h}`,
+        totals: 'දින 7 එකතුව',
+        fix: '【නිවැරදි කිරීම】'
+      },
+      bn: {
+        label: 'ベンガル語', native: 'বাংলা', nat: ['バングラデシュ'], checked: false,
+        dow: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'],
+        bullet: '• ',
+        title: '【সর্বোচ্চ কাজের সময়】(এটি শিফট তালিকা নয়)',
+        asof: (d) => `${d} পর্যন্ত রেকর্ড অনুযায়ী হিসাব`,
+        notes: [
+          '7 দিনের মোট সময়ের সীমা আছে (নিজের "7 দিনের মোট" পর্যন্ত)। প্রতিদিন এতক্ষণ কাজ করা যাবে না।',
+          'আগের দিনে কাজ করলে পরের দিনগুলোর সর্বোচ্চ সময় কমে যায়।',
+          'কাজ শুরু সকাল 7:00 টায়। দেখানো সময় শুধু কাজের সময়, বিরতি অন্তর্ভুক্ত নয়। বিরতি নিলে কাজ শেষের সময় ততটা দেরি হবে।',
+          'প্রতিদিনের রেকর্ড অনুযায়ী এটি বদলায়।'
+        ],
+        off: '✕ কাজ করা যাবে না',
+        dur: durWith('ঘণ্টা', 'মিনিট', ' '),
+        date: (m, d, w) => `${d} ${['জানু','ফেব্রু','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টে','অক্টো','নভে','ডিসে'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + বিরতি (সর্বোচ্চ ${dur} কাজ)`,
+        total: (h) => `7 দিনের মোট: সর্বোচ্চ ${h}`,
+        totals: '7 দিনের মোট',
+        fix: '【সংশোধন】'
+      },
+      km: {
+        label: 'クメール語', native: 'ខ្មែរ', nat: ['カンボジア'], checked: false,
+        dow: ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហ', 'សុក្រ', 'សៅរ៍'],
+        bullet: '• ',
+        title: '【ម៉ោងធ្វើការអតិបរមា】(មិនមែនជាតារាងវេនការងារទេ)',
+        asof: (d) => `គណនាតាមកំណត់ត្រារហូតដល់ ${d}`,
+        notes: [
+          'ម៉ោងសរុប 7 ថ្ងៃមានដែនកំណត់ (ត្រឹម "សរុប 7 ថ្ងៃ" របស់ខ្លួន)។ មិនអាចធ្វើការប៉ុណ្ណេះរៀងរាល់ថ្ងៃបានទេ។',
+          'បើធ្វើការនៅថ្ងៃមុនៗ ម៉ោងអតិបរមានៃថ្ងៃបន្ទាប់ៗនឹងថយចុះ។',
+          'ចាប់ផ្តើមការងារម៉ោង 7:00។ ម៉ោងដែលបង្ហាញគឺម៉ោងធ្វើការប៉ុណ្ណោះ មិនរាប់បញ្ចូលម៉ោងសម្រាកទេ។ បើសម្រាក ម៉ោងចេញពីការងារនឹងយឺតតាមនោះ។',
+          'ព័ត៌មាននេះប្រែប្រួលរៀងរាល់ថ្ងៃតាមកំណត់ត្រា។'
+        ],
+        off: '✕ មិនអាចធ្វើការបាន',
+        dur: durWith('ម៉ោង', 'នាទី', ' '),
+        date: (m, d, w) => `${d} ${['មករា','កុម្ភៈ','មីនា','មេសា','ឧសភា','មិថុនា','កក្កដា','សីហា','កញ្ញា','តុលា','វិច្ឆិកា','ធ្នូ'][m - 1]} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + សម្រាក (ធ្វើការអតិបរមា ${dur})`,
+        total: (h) => `សរុប 7 ថ្ងៃ៖ អតិបរមា ${h}`,
+        totals: 'សរុប 7 ថ្ងៃ',
+        fix: '【កែតម្រូវ】'
+      },
+      mn: {
+        label: 'モンゴル語', native: 'Монгол', nat: ['モンゴル'], checked: false,
+        dow: ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'],
+        bullet: '- ',
+        title: '【Ажиллаж болох дээд хугацаа】(ээлжийн хуваарь биш)',
+        asof: (d) => `${d} хүртэлх бүртгэлээр тооцоолов`,
+        notes: [
+          '7 өдрийн нийт цагт хязгаар бий (өөрийн "7 өдрийн нийт" хүртэл). Өдөр бүр ийм удаан ажиллах боломжгүй.',
+          'Өмнөх өдрүүдэд ажилласан бол дараагийн өдрүүдийн дээд хязгаар буурна.',
+          'Ажил 7:00 цагт эхэлнэ. Харуулсан цаг нь зөвхөн ажилласан цаг бөгөөд завсарлага ороогүй. Завсарлага авбал ажил дуусах цаг төдий хэмжээгээр хойшилно.',
+          'Өдөр бүрийн бүртгэлээр өөрчлөгдөнө.'
+        ],
+        off: '✕ Ажиллах боломжгүй',
+        dur: durWith('цаг', 'минут', ' '),
+        date: (m, d, w) => `${m}-р сарын ${d} (${w})`,
+        cell: (s, e, dur) => `${s} - ${e} + завсарлага (ажиллах хугацаа дээд тал нь ${dur})`,
+        total: (h) => `7 өдрийн нийт: дээд тал нь ${h}`,
+        totals: '7 өдрийн нийт',
+        fix: '【Залруулга】'
+      }
+    };
+    // シートの「言語」欄（日本語名 or コード）→ 言語コード。知らない値は ''。
+    function langCodeOf(v) {
+      const s = String(v || '').trim();
+      if (!s) return '';
+      for (const code of Object.keys(SHIFT_LANGS)) {
+        if (code === s.toLowerCase() || SHIFT_LANGS[code].label === s || SHIFT_LANGS[code].native === s) return code;
+      }
+      return '';
+    }
+    // 国籍 → 言語の日本語名（自動で入れる候補）。無ければ ''。
+    function langLabelForNat(nat) {
+      // 「タイ人」「 タイ 」のような書き方でも当たるように、空白と最後の「人」を外す
+      const s = String(nat || '').replace(/[\s　]/g, '').replace(/人$/, '');
+      for (const code of Object.keys(SHIFT_LANGS)) {
+        if (SHIFT_LANGS[code].nat.indexOf(s) >= 0) return SHIFT_LANGS[code].label;
+      }
+      return '';
+    }
+    // 言語 code の一覧に出す人。日本語（社内）は全員。それ以外は onlyLang のとき、その言語の人だけ。
+    function filterShiftRows(rows, code, onlyLang) {
+      if (code === 'ja' || !onlyLang) return rows;
+      return rows.filter(r => langCodeOf(r.lang) === code);
+    }
+    function dayLabel(ed, L) {
+      const dt = new Date(ed * 86400000);
+      return L.date(dt.getUTCMonth() + 1, dt.getUTCDate(), L.dow[dt.getUTCDay()]);
+    }
+    function shiftCell(min, L) {
+      return min > 0 ? L.cell(hm(SHIFT_START_MIN), hm(SHIFT_START_MIN + min), L.dur(min)) : L.off;
+    }
+    // 1人1行の短い書き方で使う長さ（どの言語でも読める「8h」「7h35」）
+    const shortDur = (min) => min > 0 ? (min % 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min / 60}h`) : '✕';
+    /**
+     * LINE などに貼る文章。
+     * mode = 'compact'（1人2行：合計＋曜日ごとの時間）/ 'person'（人ごと・時間帯つき）/ 'day'（日ごと・最後に7日合計）
+     */
+    function formatShiftText(rows, baseEd, code, mode, days) {
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const n = days === 1 || days === 2 ? days : SHIFT_DAYS;
+      const first = baseEd + 1, last = baseEd + n;
+      const baseDt = new Date(baseEd * 86400000);
+      const out = [];
+      out.push(L.title);
+      out.push(n === 1 ? dayLabel(first, L) : `${dayLabel(first, L)} 〜 ${dayLabel(last, L)}`);
+      out.push(L.asof(L.date(baseDt.getUTCMonth() + 1, baseDt.getUTCDate(), L.dow[baseDt.getUTCDay()])));
+      // 注意書き：1日だけ＝始業・休憩と毎日変わる、の2つ。2日＝全部（「7日合計」の文は 7→2。notes[0] の 7 は日数だけ＝テストで確認）。7日＝全部
+      (n === 1 ? L.notes.slice(2) : n === 2 ? [L.notes[0].replace(/7/g, '2')].concat(L.notes.slice(1)) : L.notes).forEach(t => out.push(L.bullet + t));
+      if (!rows.length) return out.join('\n');
+      if (n < SHIFT_DAYS) {
+        // 短い期間は7日合計を出さない（期間外の日と混ざって誤解されるため）。2日は2日合計を出す
+        out.push('');
+        if (n === 1) {
+          rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[0].min, L)}`));
+        } else {
+          // 2日：各日は「その日だけ働いた場合」なので、足すと超えることがある → 必ず「2日合計 最大」を付ける
+          // （どの言語も「7日合計」の文に数字の 7 が1つだけ入っている＝テストで確認。それを 2 に置き換える）
+          const tot2 = (r) => L.total('\u0000').replace('7', '2').replace('\u0000', L.dur(r.total2Max));  // 数字を入れる前に置き換える（時間の7を変えない）
+          if (mode === 'day') {
+            for (let k = 0; k < n; k++) {
+              if (k) out.push('');
+              out.push('■' + dayLabel(first + k, L));
+              rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[k].min, L)}`));
+            }
+            out.push('');
+            out.push('■' + L.totals.replace('7', '2'));
+            rows.forEach(r => out.push(`${r.name} ${tot2(r)}`));
+          } else if (mode === 'person') {
+            rows.forEach((r, i) => {
+              if (i) out.push('');
+              out.push(`■${r.name}　${tot2(r)}`);
+              r.days.slice(0, n).forEach(d => out.push(`${dayLabel(d.ed, L)} ${shiftCell(d.min, L)}`));
+            });
+          } else {
+            rows.forEach(r => {
+              out.push(`■${r.name}　${tot2(r)}`);
+              out.push(r.days.slice(0, n).map(d => `${L.dow[new Date(d.ed * 86400000).getUTCDay()]} ${shortDur(d.min)}`).join(' / '));
+            });
+          }
+        }
+        return out.join('\n');
+      }
+      if (mode === 'day') {
+        for (let k = 0; k < SHIFT_DAYS; k++) {
+          out.push('');
+          out.push('■' + dayLabel(first + k, L));
+          rows.forEach(r => out.push(`${r.name} ${shiftCell(r.days[k].min, L)}`));
+        }
+        out.push('');
+        out.push('■' + L.totals);
+        rows.forEach(r => out.push(`${r.name} ${L.total(L.dur(r.totalMax))}`));
+      } else if (mode === 'person') {
+        rows.forEach(r => {
+          out.push('');
+          out.push(`■${r.name}　${L.total(L.dur(r.totalMax))}`);
+          r.days.forEach(d => out.push(`${dayLabel(d.ed, L)} ${shiftCell(d.min, L)}`));
+        });
+      } else {
+        out.push('');
+        rows.forEach(r => {
+          out.push(`■${r.name}　${L.total(L.dur(r.totalMax))}`);
+          out.push(r.days.map(d => `${L.dow[new Date(d.ed * 86400000).getUTCDay()]} ${shortDur(d.min)}`).join(' / '));
+        });
+      }
+      return out.join('\n');
+    }
+    // SHIFT_PURE_END
+
+    const escAttr = (s) => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    // メンバー画面の言語の選択肢。シートに知らない値が入っていても消さずに残す。
+    function langOptions(cur) {
+      const c = String(cur || '').trim();
+      const known = Object.keys(SHIFT_LANGS).map(k => SHIFT_LANGS[k].label);
+      let html = `<option value="" ${c ? '' : 'selected'}>（未設定）</option>`;
+      if (c && langCodeOf(c) === '') html += `<option value="${escAttr(c)}" selected>${esc(c)}</option>`;
+      known.forEach(lb => {
+        const sel = c && langCodeOf(c) === langCodeOf(lb) ? 'selected' : '';
+        html += `<option value="${escAttr(lb)}" ${sel}>${esc(lb)}</option>`;
+      });
+      return html;
+    }
+
+    let SHIFT = { base: '', cards: null, at: null, fresh: false };
+    const LINE_URL_MAX = 4000; // これより長いと LINE の共有画面で本文が切れることがある
+    function initShift() {
+      $('#shToday').value = apiToDateInput(todayApi());
+      $('#shToday').max = apiToDateInput(todayApi());
+      $('#shLang').innerHTML = Object.keys(SHIFT_LANGS).map(k =>
+        `<option value="${k}">${esc(SHIFT_LANGS[k].label)}${k === 'ja' ? '（社内・全員）' : '（' + esc(SHIFT_LANGS[k].native) + '）'}</option>`).join('');
+      $('#mLang').innerHTML = langOptions('');
+      // 国籍から自動で入れた言語は、国籍を直したら入れ直す（自分で選んだ言語は変えない）
+      $('#mLang').addEventListener('change', () => { $('#mLang').dataset.auto = ''; });
+      $('#mNat').addEventListener('change', () => {
+        const lb = langLabelForNat($('#mNat').value);
+        if (!$('#mLang').value || $('#mLang').dataset.auto) { $('#mLang').value = lb; $('#mLang').dataset.auto = lb ? '1' : ''; }
+      });
+      $('#shRefresh').addEventListener('click', () => loadShift());
+      $('#shToday').addEventListener('change', () => loadShift());
+      ['#shLang', '#shMode', '#shDays', '#shOnly'].forEach(sel => $(sel).addEventListener('change', renderShift));
+      $('#shCopy').addEventListener('click', copyShiftText);
+      $('#shSelect').addEventListener('click', () => {
+        const ta = $('#shText'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+      });
+      $('#shLine').addEventListener('click', () => {
+        const text = $('#shText').value;
+        if (!text || lineUrlTooLong(text) || !confirmShare()) return;
+        window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank');
+      });
+    }
+
+    // 共有の前の確認。注意（黄色の帯）があるときは、画面内のチェックを入れるまでコピー・LINEを止める。
+    // confirm() は使わない：古いiOSではダイアログを挟むと「押した直後」の扱いが切れて、
+    // コピーや LINE を開く処理が失敗する（iPadの印刷ボタンと同じ型の不具合）。
+    function confirmShare() {
+      if (!SHIFT_WARN_COUNT || $('#shConfirm').checked) return true;
+      const msg = $('#shCopyMsg'); msg.className = 'save-msg over';
+      msg.textContent = '上の注意（黄色の帯）を確かめて、「確認しました」にチェックを入れてから共有してください。';
+      return false;
+    }
+    const lineUrlTooLong = (text) => ('https://line.me/R/share?text=' + encodeURIComponent(text)).length > LINE_URL_MAX;
+    let SHIFT_WARN_COUNT = 0;
+    function shiftZeroToday() {
+      if (!SHIFT.cards) return [];
+      return currentShiftRows().filter(r => !r.todayMin).map(r => r.name);  // 基準日の実績が0の人
+    }
+    function currentShiftRows() {
+      const code = $('#shLang').value || 'ja';
+      const baseEd = apiToEd(SHIFT.base);
+      const all = SHIFT.cards.map(c => buildWeekShift(c, baseEd, dailyAllowanceMin));
+      return filterShiftRows(all, code, $('#shOnly').checked);
+    }
+
+    // 開くたびに最新を取り直す（別の端末で入れた打刻も反映するため）。
+    // ダッシュボードが同じ基準日で読み込み済みなら、待つ間はそれを「前回の内容」として先に見せる。
+    async function loadShift() {
+      const base = dateInputToApi($('#shToday').value) || todayApi();
+      const stale = $('#shAsOf');
+      if (SHIFT.base !== base) SHIFT = { base, cards: null, at: null, fresh: false };
+      if (!SHIFT.cards && DASH_TODAY === base && Object.keys(DASH_CARDS).length) {
+        SHIFT = { base, cards: Object.keys(DASH_CARDS).map(k => DASH_CARDS[k]), at: null, fresh: false };
+      }
+      SHIFT.fresh = false;
+      if (SHIFT.cards) renderShift(); else { $('#shTableWrap').innerHTML = '<div class="loading">読み込み中…</div>'; $('#shText').value = ''; }
+      stale.textContent = '最新を読み込み中…' + (SHIFT.cards ? '（表示は前回の内容です）' : '');
+      try {
+        const d = await apiGet('getDashboard', { today: base },
+          () => { stale.textContent = 'Googleの応答が遅いので、もう一度試しています…'; });
+        if ((dateInputToApi($('#shToday').value) || todayApi()) !== base) return; // 途中で基準日が変わった
+        SHIFT = { base: d.today, cards: d.cards, at: new Date(), fresh: true };
+        renderShift();
+      } catch (e) {
+        if (SHIFT.cards) { stale.textContent = `⚠ 最新を読み込めませんでした（表示は前回の内容です）: ${e.message}`; }
+        else { $('#shTableWrap').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; stale.textContent = ''; }
+      }
+    }
+
+    function renderShift() {
+      const code = $('#shLang').value || 'ja';
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const J = SHIFT_LANGS.ja;
+      $('#shOnlyWrap').style.display = code === 'ja' ? 'none' : 'flex';
+      $('#shOnlyLabel').textContent = `${L.label}の人だけにする（メンバー画面の「言語」で決まります）`;
+      // AIの訳でまだ誰にも読んでもらっていない言語は、最初に送る前に確かめてもらう
+      $('#shTransNote').style.display = L.checked === false ? 'block' : 'none';
+      $('#shTransNote').textContent = L.checked === false ? `※${L.label}の文はAIの訳で、まだ${L.label}が分かる人に読んでもらっていません（読んでもらえるまで毎回この注意が出ます）。特に「時間は実働で休憩を含まない」「（2日・7日のとき）前の日に働くと次の日が減る・合計まで」と読めるかを確かめてもらい、誰がいつ読んだかを開発の担当に伝えてください。この注意を消します。` : '';
+      if (!SHIFT.cards) return;
+      const baseEd = apiToEd(SHIFT.base);
+      const nDays = Number($('#shDays').value) || SHIFT_DAYS;
+      $('#shMode').closest('.field').style.display = nDays === 1 ? 'none' : '';  // 1日だけは1人1行なので並べ方は不要
+      const tmrDow = new Date((baseEd + 1) * 86400000).getUTCDay();
+      $('#shPeriod').textContent = nDays === 1 ? `共有する日：${dayLabel(baseEd + 1, J)}（表は7日分を表示）` + (tmrDow === 6 || tmrDow === 0 ? '。明日から事務所が休みなら、休み明けの日の分まで届くよう「7日」を選んでください（「2日」では休み明けの分が届きません）。' : '') : `共有する期間：${dayLabel(baseEd + 1, J)} 〜 ${dayLabel(baseEd + nDays, J)}${nDays < SHIFT_DAYS ? '（表は7日分を表示）' : ''}`;
+      if (SHIFT.fresh && SHIFT.at) $('#shAsOf').textContent = `${SHIFT.at.getHours()}:${pad2(SHIFT.at.getMinutes())} 時点のデータ（${dayLabel(baseEd, J)}までの打刻で計算）`;
+      const rows = currentShiftRows();
+
+      // 注意（共有の前に気づけるように表の上に出す）
+      const warns = [];
+      const zero = rows.filter(r => !r.todayMin).map(r => esc(r.name));
+      if (zero.length) warns.push(`<b>${dayLabel(baseEd, J)}の実績が 0:00 の人：</b>${zero.join('、')}<br>休みなら問題ありません。入力漏れだと上限が多めに出るので、打刻を入れてから共有してください。`);
+      const now = new Date();
+      if (SHIFT.base < todayApi()) warns.push('<b>基準日が過去の日です。</b>基準日より後の打刻は計算に入らないので、上限が多めに出ます。共有には今日を基準日にしてください。');
+      if (SHIFT.base === todayApi() && now.getHours() < 15) warns.push('<b>今日の勤務がまだ終わっていない時間です。</b>今日の分を入力してから共有しないと、明日以降の上限が多めに出ます。');
+      if (code !== 'ja') {
+        const unset = SHIFT.cards.filter(c => !langCodeOf(c.lang)).map(c => esc(c.name));
+        if (unset.length) warns.push(`<b>言語が未設定の人（日本語の一覧にだけ出ます）：</b>${unset.join('、')}<br>メンバー画面の「言語」で設定してください。`);
+      }
+      if (!SHIFT.fresh) warns.push('<b>最新の数字を読み込めていません（表示は前回の内容です）。</b>読み込みが終わるまで待つか「更新」を押してください。');
+      $('#shWarn').innerHTML = warns.map(w => `<div class="shift-warn">${w}</div>`).join('');
+      // AIの訳（未確認）の注意も、コピー・LINE共有の前に「確認しました」を要るようにする
+      SHIFT_WARN_COUNT = warns.length + (L.checked === false ? 1 : 0);
+      $('#shConfirmWrap').style.display = SHIFT_WARN_COUNT ? 'flex' : 'none';
+      $('#shConfirm').checked = false;
+
+      const msg = $('#shMsg');
+      if (code !== 'ja' && $('#shOnly').checked && !rows.length) {
+        msg.className = 'save-msg over';
+        msg.textContent = `言語が「${L.label}」の人がいません。メンバー画面で言語を設定してください。`;
+      } else { msg.className = 'save-msg'; msg.textContent = ''; }
+
+      if (!rows.length) {
+        $('#shTableWrap').innerHTML = '<div class="loading">表示する人がいません。</div>';
+      } else {
+        const head = rows[0].days.map(d => `<th>${dayLabel(d.ed, J)}</th>`).join('');
+        $('#shTableWrap').innerHTML = `<table class="shift-table"><thead><tr><th>名前</th><th>今日の実績</th>${head}<th>7日合計<br>最大</th></tr></thead><tbody>${
+          rows.map(r => `<tr>
+            <td class="nm">${esc(r.name)}</td>
+            <td class="${r.todayMin ? '' : 'today0'}">${hm(r.todayMin)}</td>
+            ${r.days.map(d => d.min > 0
+              ? `<td class="${d.min < 240 ? 'short' : ''}"><div class="h">${hm(d.min)}</div><div class="t">${hm(SHIFT_START_MIN)}〜${hm(SHIFT_START_MIN + d.min)}</div></td>`
+              : '<td class="off">✕</td>').join('')}
+            <td><b>${J.dur(r.totalMax)}</b></td>
+          </tr>`).join('')
+        }</tbody></table>`;
+      }
+      $('#shText').value = formatShiftText(rows, baseEd, code, $('#shMode').value, Number($('#shDays').value));
+      $('#shCopyMsg').textContent = '';
+      if (LINE_SETUP) renderLineBot();
+      // LINE の共有画面は長い本文を途中で切ることがあるので、長いときはボタンを止めてコピーを案内する
+      const tooLong = lineUrlTooLong($('#shText').value);
+      $('#shLine').disabled = tooLong;
+      $('#shLine').style.opacity = tooLong ? '.45' : '';
+      // ネパール語・ミャンマー語などは文字がURLで数倍に長くなるので、明日だけでもほぼ使えない
+      $('#shLineNote').textContent = !tooLong ? ''
+        : code === 'ja' || code === 'en'
+          ? '文章が長いため「LINEで送る」は使えません（途中で切れるおそれ）。' + (LINE_SETUP && LINE_SETUP.targets[code] ? '下の「Botで送る」' : '「文章をコピー」してLINEに貼り付けるか、Bot（送信先の設定が必要）') + 'で送ってください。'
+          : `${L.label}は文字の都合で、人数が少なくても「LINEで送る」は使えません。` + (LINE_SETUP && LINE_SETUP.targets[code] ? '下の「Botで送る」か「文章をコピー」で送ってください。' : '「文章をコピー」してLINEに貼り付けてください。');
+    }
+
+    async function copyShiftText() {
+      const ta = $('#shText');
+      const msg = $('#shCopyMsg');
+      if (!ta.value || !confirmShare()) return;
+      // iOS は「押した直後」でないとコピーを許さないので、先に選択→execCommand を試す
+      let ok = false;
+      try { ta.removeAttribute('readonly'); ta.select(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand('copy'); }
+      catch (e) { ok = false; }
+      finally { ta.setAttribute('readonly', ''); }
+      if (!ok) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(ta.value); ok = true; }
+        } catch (e) { ok = false; }
+      }
+      msg.className = 'save-msg ' + (ok ? 'ok' : 'over');
+      msg.textContent = ok ? 'コピーしました。LINEに貼り付けてください。' : 'コピーできませんでした。「全選択」を押してから、文章を長押ししてコピーしてください。';
+    }
+
+    // ====== Botでグループに送る（管理者のみ） ======
+    // 本番の会社では実際に送る。テスト用の会社（zz-test-…）では LINE に「送れる形か」を確かめるだけで送らない。
+    let LINE_SETUP = null;      // {mode:'send'|'dry'|'', groups:[{id,name}], targets:{lang:{id,name}}}
+    let LINE_CONFIRM = false;   // 送信ボタンを1回押して確認待ちの状態
+    let LINE_RETRY = null;      // {text, key} 送り直しのときに同じ再送防止キーを使う
+    function uuid4() {
+      if (window.crypto && crypto.getRandomValues) {
+        const b = new Uint8Array(16); crypto.getRandomValues(b);
+        b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+        const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+        return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+    }
+    async function loadLineSetup() {
+      if (!isAdmin()) { $('#shBot').style.display = 'none'; return; }
+      try { LINE_SETUP = await apiGet('getLineSetup'); }
+      catch (e) { LINE_SETUP = null; $('#shBot').style.display = ''; $('#shBotTarget').textContent = 'Bot送信の設定を読み込めませんでした: ' + e.message; return; }
+      renderLineBot();
+    }
+    function renderLineBot() {
+      const box = $('#shBot');
+      if (!LINE_SETUP || !LINE_SETUP.mode) { box.style.display = 'none'; return; }
+      box.style.display = '';
+      LINE_CONFIRM = false;
+      const code = $('#shLang').value || 'ja';
+      const L = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      const t = LINE_SETUP.targets[code];
+      const dry = LINE_SETUP.mode !== 'send';
+      const last = (LINE_SETUP.last || {})[code];
+      const q = LINE_SETUP.quota;
+      const qLine = q && q.limit ? `今月のLINE送信数：${q.used.toLocaleString()} / ${q.limit.toLocaleString()}通（グループの人数分を数えます）` : '';
+      // Botは全員に一斉に届き取り消せないので、最新のデータ・今日の基準日のときだけ送れる
+      const block = !SHIFT.fresh ? '最新のデータを読み込めていないので、Botでは送れません（「更新」を押してください）。'
+        : SHIFT.base !== todayApi() ? 'Botで送れるのは、基準日が今日のときだけです。' : '';
+      $('#shBotTarget').innerHTML = (dry ? '<b style="color:var(--warn)">【テスト環境】実際には送りません（LINEに送れる形かを確かめるだけ）。</b><br>' : '')
+        + (t ? `${esc(L.label)}の送信先：<b>${esc(t.name || t.id)}</b>` : `${esc(L.label)}の送信先グループが未設定です。下の「送信先グループの設定」で選んでください。`)
+        + (t ? `<br>前回の送信：${last ? `${esc(last.at)}（${esc(last.by || '')}・${last.messages}通）` : 'まだありません'}` : '')
+        + (qLine ? `<br>${qLine}` : '')
+        + (t && block ? `<br><b style="color:var(--over)">${block}</b>` : '');
+      $('#shBotActions').innerHTML = t && !block ? `<button class="btn" id="shBotSend">${dry ? '送信の確認（テスト）' : esc(t.name || 'グループ') + ' にBotで送る'}</button>` : '';
+      $('#shBotMsg').className = 'save-msg'; $('#shBotMsg').textContent = '';
+      const sb = $('#shBotSend'); if (sb) sb.addEventListener('click', onLineSend);
+      // 設定欄：言語ごとに候補から選ぶ
+      const opts = (cur) => '<option value="">（送らない）</option>' + LINE_SETUP.groups.map(g =>
+        `<option value="${escAttr(g.id)}" ${cur === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+      // メンバーがいる言語と、送信先を設定済みの言語だけを先に出す。残りは「ほかの言語」に畳む
+      const used = new Set((SHIFT.cards || []).map(c => langCodeOf(c.lang)).filter(Boolean));
+      const row = (k) => {
+        const cur = LINE_SETUP.targets[k] ? LINE_SETUP.targets[k].id : '';
+        return `<div class="setup-row"><span style="min-width:7em">${esc(SHIFT_LANGS[k].label)}</span>
+          <select data-line-lang="${k}">${opts(cur)}</select>
+          <button class="btn ghost small" data-line-save="${k}">保存</button></div>`;
+      };
+      const keys = Object.keys(SHIFT_LANGS);
+      const main = keys.filter(k => k === 'ja' || used.has(k) || LINE_SETUP.targets[k] || k === code);
+      const rest = keys.filter(k => main.indexOf(k) < 0);
+      $('#shBotSetupRows').innerHTML = main.map(row).join('')
+        + (rest.length ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">ほかの言語（いまメンバーがいない言語）</summary>${rest.map(row).join('')}</details>` : '') + (LINE_SETUP.groups.length ? '' : '<div class="hint">候補のグループがありません。botをグループに招待し、グループマスターの「シフト送信」を ON にすると、ここに出ます。</div>');
+    }
+    $('#shBotSetupRows').addEventListener('click', async (e) => {
+      const lang = e.target.dataset.lineSave; if (!lang) return;
+      const sel = document.querySelector(`select[data-line-lang="${lang}"]`);
+      const msg = $('#shBotMsg');
+      e.target.disabled = true;
+      msg.className = 'save-msg'; msg.textContent = '確かめています…';
+      try {
+        const r = await apiPost({ action: 'setLineTarget', lang, groupId: sel.value });
+        if (r.target) LINE_SETUP.targets[lang] = r.target; else delete LINE_SETUP.targets[lang];
+        const open = $('#shBotSetup').open;
+        renderLineBot(); $('#shBotSetup').open = open;
+        $('#shBotMsg').className = 'save-msg ok';
+        $('#shBotMsg').textContent = r.target ? `${SHIFT_LANGS[lang].label}の送信先を「${r.target.name}」${r.members ? '（' + r.members + '人）' : ''}にしました（botが入っていることを確認済み）。` : `${SHIFT_LANGS[lang].label}の送信先を解除しました。`;
+      } catch (err) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+      finally { e.target.disabled = false; }
+    });
+    // 送信：1回目で確認を出し、2回目（「送信する」）で送る。confirm() は使わない（iOSで後続の処理が止まることがある）。
+    async function onLineSend() {
+      const code = $('#shLang').value || 'ja';
+      const t = LINE_SETUP && LINE_SETUP.targets[code];
+      const msg = $('#shBotMsg');
+      const text = $('#shText').value;
+      if (!t || !text) return;
+      if (!confirmShare()) { msg.className = 'save-msg over'; msg.textContent = $('#shCopyMsg').textContent; return; }
+      if (code !== 'ja' && !$('#shOnly').checked) {
+        msg.className = 'save-msg over'; msg.textContent = `「${SHIFT_LANGS[code].label}の人だけにする」を外しているので、他の言語の人も入っています。チェックを入れてから送ってください。`; return;
+      }
+      const last = (LINE_SETUP.last || {})[code];
+      const again = !!(last && String(last.at).indexOf(todayApi()) === 0); // 今日すでに送っている → 訂正として送る
+      const LL = SHIFT_LANGS[code] || SHIFT_LANGS.ja;
+      if (!LINE_CONFIRM) {
+        LINE_CONFIRM = true;
+        const unchecked = LL.checked === false;
+        const dry = LINE_SETUP.mode !== 'send';
+        $('#shBotActions').innerHTML = `<span style="align-self:center">${again
+            ? `<b style="color:var(--over)">今日はすでに ${esc(String(last.at).slice(11))} に送っています。</b>訂正として、文章の先頭に「${esc(LL.fix)}」を付けて送ります。<br>` : ''}「${esc(t.name || t.id)}」に${dry ? '（テスト：実際には送らない）' : ''}今の文章（<b>${esc($('#shPeriod').textContent.split('（')[0])}</b>）を送ります。</span>
+          ${again ? `<label class="hint" style="display:flex;align-items:center;gap:6px;flex-basis:100%"><input type="checkbox" id="shBotNotFix" style="min-height:auto;width:18px;height:18px">訂正ではなく、別の期間を送る（「${esc(LL.fix)}」を付けない。打刻を直して送り直すときはチェックしない）</label>` : ''}
+          ${unchecked ? `<label class="hint" style="display:flex;align-items:center;gap:6px;flex-basis:100%;color:var(--over)"><input type="checkbox" id="shBotTransOk" style="min-height:auto;width:18px;height:18px">${esc(LL.label)}の文はAIの訳（まだ読んでもらっていない）です。分かったうえで送る</label>` : ''}
+          <button class="btn" id="shBotGo" disabled>送信する</button><button class="btn ghost" id="shBotCancel">やめる</button>`;
+        // 素早い2回タップで確認を読まずに送らないよう、1秒は押せない。AIの訳（未確認）の言語はチェックも要る
+        let waited = false;
+        const syncGo = () => { const g = $('#shBotGo'); if (g) g.disabled = !waited; };
+        setTimeout(() => { waited = true; syncGo(); }, 1000);
+        const tc = $('#shBotTransOk'); if (tc) tc.addEventListener('change', syncGo);
+        $('#shBotGo').addEventListener('click', onLineSend);
+        $('#shBotCancel').addEventListener('click', () => {
+          renderLineBot(); $('#shBotMsg').className = 'save-msg'; $('#shBotMsg').textContent = '送信をやめました（何も送っていません）。';
+        });
+        return;
+      }
+      const tok = $('#shBotTransOk');
+      if (tok && !tok.checked) {  // 押しても何も起きないと壊れて見えるので、理由を出す
+        msg.className = 'save-msg over'; msg.textContent = '赤字のチェック「AIの訳と分かったうえで送る」を入れてから「送信する」を押してください。'; return;
+      }
+      const go = $('#shBotGo'); if (go) go.disabled = true;
+      const notFix = $('#shBotNotFix') && $('#shBotNotFix').checked;
+      const sendText = again && !notFix ? LL.fix + '\n' + text : text;
+      // 同じ文章の送り直しには同じキーを使う（届いていたら LINE 側が二重送信を弾く）
+      if (!LINE_RETRY || LINE_RETRY.text !== sendText) LINE_RETRY = { text: sendText, key: uuid4() };
+      msg.className = 'save-msg'; msg.textContent = '送信しています…';
+      try {
+        const r = await apiPost({ action: 'sendShiftLine', lang: code, text: sendText, retryKey: LINE_RETRY.key, correction: again });
+        LINE_RETRY = null;
+        if (r.sent) {
+          LINE_SETUP.last = LINE_SETUP.last || {};
+          LINE_SETUP.last[code] = r.last;
+          if (LINE_SETUP.quota) LINE_SETUP.quota.used += (r.cost || 0);
+        }
+        renderLineBot();
+        $('#shBotMsg').className = 'save-msg ok';
+        $('#shBotMsg').textContent = r.sent
+          ? `「${r.groupName}」に送りました（${r.messages}通）。`
+          : `【テスト】LINEに送れる形であることを確認しました（${r.messages}通分）。実際には送っていません。`;
+      } catch (err) {
+        renderLineBot();
+        $('#shBotMsg').className = 'save-msg over';
+        // 送ったかどうか分からない通信エラーは、グループを見てから再送してもらう（二重送信を防ぐ）
+        $('#shBotMsg').textContent = err.message === SAVE_UNKNOWN_MSG
+          ? '送れたかどうか確認できませんでした。LINEのグループに届いているか確かめてから、届いていなければもう一度送ってください（同じ文章なら二重には届きません）。'
+          : 'エラー: ' + err.message + (/通分を超えます/.test(err.message) && $('#shMode') && $('#shMode').value !== 'compact' ? '。並べ方を「1人2行（短い）」にすると送れます' : '');
+      }
+    }
+
+    // ====== 画面4: メンバー ======
+    async function loadMemberList() {
+      $('#mList').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const list = await apiGet('getStaff', { all: '1' });
+        if (!list.length) { $('#mList').innerHTML = '<div class="loading">メンバーがいません。上のフォームから追加してください。</div>'; return; }
+        $('#mList').innerHTML = `<table><thead><tr><th>番号</th><th>氏名</th><th>在留資格</th><th>国籍</th><th>言語</th><th>上限（週）</th><th>状態</th><th>操作</th></tr></thead><tbody>${
+          list.map(s => `<tr>
+            <td>${esc(s.staffId)}</td><td>${esc(s.name)}</td><td>${esc(s.shikaku)}</td>
+            <td><input type="text" class="nat-in" list="natList" data-staff="${escAttr(s.staffId)}" value="${escAttr(s.nationality || '')}" style="width:120px;font-size:15px;padding:6px 8px"></td>
+            <td><select class="lang-sel" data-staff="${escAttr(s.staffId)}" style="font-size:15px;padding:6px 4px">${langOptions(s.lang)}</select></td>
+            <td>${upperCell(s)}</td>
+            <td>${s.active ? '<span class="tag OK">在籍</span>' : '<span class="tag off">退職</span>'}</td>
+            <td>${s.active
+              ? `<button class="btn ghost small" data-retire="${esc(s.staffId)}">退職</button>`
+              : `<button class="btn ghost small" data-restore="${esc(s.staffId)}">復帰</button>`}</td>
+          </tr>`).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#mList').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    // 上限の表示。**在留資格「留学」は28時間固定で、40時間を選ぶ手段を置かない。**
+    // 休業中の40時間は「長期休業」タブの期間登録（日付で自動・期間が終われば自動で戻る）が唯一の経路。
+    // ここで40時間を選べると恒久設定になり、休業明けに28時間へ戻らず超過を見落とす（2026-08に発生）。
+    // 過去に40時間にされた人だけ、警告と「28時間に戻す」ボタンを出して回収する。
+    function upperCell(s) {
+      const isRyugaku = String(s.shikaku).trim() === '留学';
+      if (isRyugaku) {
+        if (s.upperMin > 1680) {
+          return `<span class="tag OVER">常時${fmtUpper(s.upperMin)}</span>
+            <button class="btn ghost small" data-reset28="${esc(s.staffId)}">28時間に戻す</button>`;
+        }
+        return `${fmtUpper(s.upperMin)}`;
+      }
+      // 「留学」以外（特例者）は従来どおり選べる
+      const isStd = s.upperMin === 1680, isExc = s.upperMin === 2400;
+      const custom = (!isStd && !isExc) ? `<option value="${s.upperMin}" selected>${fmtUpper(s.upperMin)}</option>` : '';
+      return `<select class="upper-sel" data-staff="${esc(s.staffId)}">
+        ${custom}
+        <option value="1680" ${isStd ? 'selected' : ''}>28時間（標準）</option>
+        <option value="2400" ${isExc ? 'selected' : ''}>40時間（常時）</option>
+      </select>`;
+    }
+    function fmtUpper(min) { return (min / 60).toFixed(min % 60 ? 1 : 0) + '時間'; }
+    $('#mList').addEventListener('change', async (e) => {
+      // 国籍・言語（1週間シフトの共有用）
+      const ni = e.target.closest('.nat-in'), ls = e.target.closest('.lang-sel');
+      if (ni || ls) {
+        const el = ni || ls;
+        const staffId = el.dataset.staff;
+        const body = { action: 'updateStaff', staffId };
+        let auto = '', lsel = null;
+        if (ni) {
+          body.nationality = ni.value.trim();
+          // 言語が空欄なら、国籍から言語を自動で入れる（ネパール→ネパール語 など）
+          const row = ni.closest('tr'); lsel = row && row.querySelector('.lang-sel');
+          auto = langLabelForNat(body.nationality);
+          if (lsel && !lsel.value && auto) { body.lang = auto; lsel.value = auto; }
+        } else body.lang = ls.value;
+        const msg = $('#mMsg');
+        try {
+          const res = await apiPost(body);
+          // 古いサーバー（国籍・言語を知らない版）は黙って無視して成功を返すので、保存された値を確かめる
+          const af = (res && res.after) || {};
+          if (!res || !res.updated || (body.nationality !== undefined && af.nationality !== body.nationality)
+              || (body.lang !== undefined && af.lang !== body.lang)) {
+            throw new Error('保存を確認できませんでした（サーバーがこの機能に未対応の可能性があります）。画面を再読み込みして確認してください');
+          }
+          msg.className = 'save-msg ok';
+          msg.textContent = ni
+            ? `国籍を「${body.nationality}」にしました（${staffName(staffId)}）。` + (body.lang ? `言語も「${body.lang}」にしました。本人が読める言語か、念のため確かめてください。` : '')
+              + (!body.lang && body.nationality && !auto && lsel && !lsel.value ? '国籍から言語を決められませんでした。本人が読める言語（英語・日本語など）を聞いて「言語」を選んでください。一覧にない言語は開発の担当に追加を頼めます。' : '')
+            : `言語を「${body.lang || '未設定'}」にしました（${staffName(staffId)}）。`;
+          const apply = (o) => { if (!o) return; if (body.nationality !== undefined) o.nationality = body.nationality; if (body.lang !== undefined) o.lang = body.lang; };
+          apply(STAFF.find(x => x.staffId === staffId));
+          apply(DASH_CARDS[staffId]);
+          if (SHIFT.cards) apply(SHIFT.cards.find(x => x.staffId === staffId));
+        } catch (err) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+        return;
+      }
+      const sel = e.target.closest('.upper-sel'); if (!sel) return;
+      const staffId = sel.dataset.staff;
+      const upperMin = parseInt(sel.value, 10);
+      const warnMin = Math.max(0, upperMin - 120); // 上限の2時間下
+      const label = upperMin === 2400 ? '40時間（長期休業）' : upperMin === 1680 ? '28時間（通常）' : (upperMin/60) + '時間';
+      try {
+        await apiPost({ action: 'updateStaff', staffId, upperMin, warnMin });
+        const msg = $('#mMsg'); msg.className = 'save-msg ok'; msg.textContent = `上限を ${label} に変更しました（${staffName(staffId)}）。`;
+        await loadMemberList();
+      } catch (err) { const msg = $('#mMsg'); msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+    });
+    $('#mList').addEventListener('click', async (e) => {
+      // 「常時40時間」の設定残りを28時間へ戻す（休業明けの取りこぼし回収）
+      const rst = e.target.dataset.reset28;
+      if (rst) {
+        const msg = $('#mMsg');
+        try {
+          await apiPost({ action: 'updateStaff', staffId: rst, upperMin: 1680, warnMin: 1560 });
+          msg.className = 'save-msg ok';
+          msg.textContent = `上限を28時間（通常）に戻しました（${staffName(rst)}）。ダッシュボードで超過が出ていないか確認してください。`;
+          await loadMemberList(); await loadStaff();
+        } catch (err) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + err.message; }
+        return;
+      }
+      const ret = e.target.dataset.retire, res = e.target.dataset.restore;
+      if (ret && confirm('このメンバーを退職（監視対象から外す）にしますか？記録は残ります。')) {
+        await apiPost({ action: 'updateStaff', staffId: ret, active: false }); await loadMemberList(); await loadStaff();
+      } else if (res) {
+        await apiPost({ action: 'updateStaff', staffId: res, active: true }); await loadMemberList(); await loadStaff();
+      }
+    });
+    $('#mAdd').addEventListener('click', async () => {
+      const name = $('#mName').value.trim();
+      const msg = $('#mMsg');
+      if (!name) { msg.className = 'save-msg over'; msg.textContent = '氏名を入力してください'; return; }
+      const body = {
+        action: 'addStaff', name,
+        staffId: $('#mId').value.trim(),
+        shikaku: $('#mShikaku').value.trim() || '留学',
+        upperMin: Math.round(parseFloat($('#mUpper').value || '28') * 60),
+        warnMin: Math.round(parseFloat($('#mWarn').value || '26') * 60),
+        nationality: $('#mNat').value.trim(),
+        lang: $('#mLang').value
+      };
+      try {
+        const r = await apiPost(body);
+        msg.className = 'save-msg ok'; msg.textContent = `追加しました: ${r.name}（${r.staffId}）`;
+        if (body.lang && $('#mLang').dataset.auto) msg.textContent += `。言語は国籍から「${body.lang}」にしました。本人が読める言語か、念のため確かめてください。`;
+        else if (!body.lang) msg.textContent += body.nationality && !langLabelForNat(body.nationality)
+          ? '。国籍から言語を決められませんでした。本人が読める言語（英語・日本語など）を聞いて、下の一覧の「言語」で選んでください（一覧にない言語は開発の担当に追加を頼めます）。今は日本語の一覧にだけ出ます。'
+          : '。言語が空欄なので、1週間シフトでは日本語の一覧にだけ出ます。';
+        // 古いサーバーは国籍・言語を黙って捨てるので、保存された値を確かめる
+        if ((body.nationality || body.lang) && (r.nationality !== body.nationality || r.lang !== body.lang)) {
+          msg.className = 'save-msg over';
+          msg.textContent += ' ただし国籍・言語は保存できませんでした（サーバーがこの機能に未対応の可能性）。一覧で確認してください。';
+        }
+        $('#mName').value = ''; $('#mId').value = ''; $('#mNat').value = ''; $('#mLang').value = ''; $('#mLang').dataset.auto = '';
+        await loadMemberList(); await loadStaff();
+      } catch (e) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message; }
+    });
+
+    // ====== 画面5: 長期休業 ======
+    // 休業は学校ごとに時期が違うため、期間には必ず対象メンバーが付く。
+    // 対象チェックボックスは監視対象スタッフ（STAFF）から作る。
+    function renderVacTargets(containerId, checkedIds) {
+      const box = document.getElementById(containerId);
+      const on = new Set((checkedIds || []).map(String));
+      if (!STAFF.length) { box.innerHTML = '<div class="empty">監視対象のメンバーがいません。「メンバー」から追加してください。</div>'; return; }
+      box.innerHTML = STAFF.map(s => `<label class="${on.has(String(s.staffId)) ? 'on' : ''}">
+        <input type="checkbox" value="${esc(s.staffId)}" ${on.has(String(s.staffId)) ? 'checked' : ''}>${esc(s.name)}</label>`).join('');
+    }
+    function vacTargetIds(containerId) {
+      return Array.from(document.querySelectorAll(`#${containerId} input:checked`)).map(i => i.value);
+    }
+    // チェック状態を見た目（枠の色）に反映
+    document.addEventListener('change', (e) => {
+      if (e.target.matches('.chk-list input')) e.target.closest('label').classList.toggle('on', e.target.checked);
+    });
+
+    let VACS = []; // 一覧の並び順。行の data-* はこの配列の添字を指す
+    async function loadVacations() {
+      $('#vList').innerHTML = '<div class="loading">読み込み中…</div>';
+      if (!STAFF.length) await loadStaff(); // 対象チェックボックスの元データ
+      renderVacTargets('vTargets', []);
+      try {
+        const list = await apiGet('getVacations');
+        if (!list.length) { $('#vList').innerHTML = '<div class="loading">登録された長期休業期間はありません。</div>'; return; }
+        $('#vList').innerHTML = `<table><thead><tr><th>名称</th><th>開始日</th><th>終了日</th><th>対象メンバー</th><th>操作</th></tr></thead><tbody>${
+          list.map((v, i) => {
+            // 対象が空＝全員に効く。旧データなので目立たせて設定を促す
+            const tgt = v.all
+              ? '<span class="all">全員（対象未設定）</span>'
+              : esc(v.staffNames.join('、'));
+            return `<tr>
+            <td>${esc(v.name || '（無名）')}</td><td>${v.from}</td><td>${v.to}</td>
+            <td class="vtargets">${tgt}</td>
+            <td>
+              <button class="btn ghost small" data-vedit="${i}">対象を変更</button>
+              <button class="btn danger small" data-vdel="${i}">削除</button>
+            </td>
+          </tr>
+          <tr id="vedit-${i}" style="display:none"><td colspan="5">
+            <div class="chk-list" id="vTargets-${i}"></div>
+            <div style="display:flex; gap:8px; margin-top:8px">
+              <button class="btn small" data-vsave="${i}">この対象で保存</button>
+              <button class="btn ghost small" data-vcancel="${i}">やめる</button>
+            </div>
+          </td></tr>`;
+          }).join('')
+        }</tbody></table>`;
+        VACS = list;
+      } catch (e) { $('#vList').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    $('#vAll').addEventListener('click', () => renderVacTargets('vTargets', STAFF.map(s => s.staffId)));
+    $('#vNone').addEventListener('click', () => renderVacTargets('vTargets', []));
+    $('#vAdd').addEventListener('click', async () => {
+      const msg = $('#vMsg');
+      const from = dateInputToApi($('#vFrom').value), to = dateInputToApi($('#vTo').value);
+      if (!from || !to) { msg.className = 'save-msg over'; msg.textContent = '開始日と終了日を入力してください'; return; }
+      const staffIds = vacTargetIds('vTargets');
+      if (!staffIds.length) { msg.className = 'save-msg over'; msg.textContent = '対象メンバーを1人以上選んでください'; return; }
+      try {
+        await apiPost({ action: 'addVacation', name: $('#vName').value.trim(), from, to, staffIds });
+        msg.className = 'save-msg ok'; msg.textContent = `追加しました: ${from} 〜 ${to}（対象 ${staffIds.length}人）`;
+        $('#vName').value = '';
+        await loadVacations();
+      } catch (e) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message; }
+    });
+    $('#vList').addEventListener('click', async (e) => {
+      const d = e.target.dataset;
+      if (d.vedit !== undefined) {
+        const v = VACS[Number(d.vedit)];
+        renderVacTargets('vTargets-' + d.vedit, v.staffIds);
+        document.getElementById('vedit-' + d.vedit).style.display = '';
+        return;
+      }
+      if (d.vcancel !== undefined) {
+        document.getElementById('vedit-' + d.vcancel).style.display = 'none';
+        return;
+      }
+      if (d.vsave !== undefined) {
+        const v = VACS[Number(d.vsave)];
+        const staffIds = vacTargetIds('vTargets-' + d.vsave);
+        if (!staffIds.length) { alert('対象メンバーを1人以上選んでください'); return; }
+        try {
+          await apiPost({ action: 'updateVacation', name: v.name, from: v.from, to: v.to, staffIds });
+          await loadVacations();
+        } catch (err) { alert('保存エラー: ' + err.message); }
+        return;
+      }
+      if (d.vdel !== undefined) {
+        const v = VACS[Number(d.vdel)];
+        if (confirm(`長期休業期間 ${v.from}〜${v.to}（${v.name || '無名'}）を削除しますか？`)) {
+          try { await apiPost({ action: 'deleteVacation', name: v.name, from: v.from, to: v.to }); await loadVacations(); }
+          catch (err) { alert('削除エラー: ' + err.message); }
+        }
+      }
+    });
+
+    // ====== 画面6: ユーザー（管理者のみ） ======
+    async function loadUsers() {
+      $('#uList').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const list = await apiGet('getUsers');
+        if (!list.length) { $('#uList').innerHTML = '<div class="loading">ユーザーがいません。</div>'; return; }
+        $('#uList').innerHTML = `<table><thead><tr><th>ユーザーID</th><th>表示名</th><th>役割</th><th>最終ログイン</th><th>状態</th><th>操作</th></tr></thead><tbody>${
+          list.map(u => `<tr>
+            <td>${esc(u.userId)}</td>
+            <td>${esc(u.name)}</td>
+            <td>${esc(u.role)}</td>
+            <td>${esc(u.lastLogin || '—')}</td>
+            <td>${u.active ? '有効' : '<span class="ng">停止中</span>'}</td>
+            <td>
+              <button class="btn ghost small" data-ureset="${esc(u.userId)}">キー再発行</button>
+              <button class="btn ${u.active ? 'danger' : 'ghost'} small" data-utoggle="${esc(u.userId)}" data-uactive="${u.active}">${u.active ? '停止' : '再開'}</button>
+            </td></tr>`).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#uList').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    function showKey(userId, key) {
+      $('#uKeyBox').innerHTML = `<div class="key-reveal">${esc(key)}</div>
+        <div class="hint">↑ <b>${esc(userId)}</b> のアクセスキーです。この表示を閉じると二度と確認できません。控えてから本人に渡してください。</div>`;
+    }
+    $('#uAdd').addEventListener('click', async () => {
+      const msg = $('#uMsg');
+      const userId = $('#uId').value.trim(), name = $('#uName').value.trim();
+      if (!userId || !name) { msg.className = 'save-msg over'; msg.textContent = 'ユーザーIDと表示名を入力してください'; return; }
+      msg.className = 'save-msg saving'; msg.textContent = '追加しています…';
+      $('#uKeyBox').innerHTML = '';
+      try {
+        const r = await apiPost({ action: 'addUser', userId, name, role: $('#uRole').value });
+        msg.className = 'save-msg ok'; msg.textContent = `${r.name}（${r.userId}）を追加しました。`;
+        showKey(r.userId, r.accessKey);
+        $('#uId').value = ''; $('#uName').value = '';
+        await loadUsers();
+      } catch (e) { msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message; }
+    });
+    $('#uList').addEventListener('click', async (e) => {
+      const reset = e.target.dataset.ureset, toggle = e.target.dataset.utoggle;
+      try {
+        if (reset && confirm(`${reset} のアクセスキーを再発行しますか？\n現在のキーは使えなくなります。`)) {
+          const r = await apiPost({ action: 'resetUserKey', userId: reset });
+          showKey(r.userId, r.accessKey);
+          $('#uMsg').className = 'save-msg ok'; $('#uMsg').textContent = `${r.userId} のキーを再発行しました。`;
+        }
+        if (toggle) {
+          const active = e.target.dataset.uactive === 'true';
+          if (confirm(`${toggle} を${active ? '停止' : '再開'}しますか？`)) {
+            await apiPost({ action: 'updateUser', userId: toggle, active: !active });
+            await loadUsers();
+          }
+        }
+      } catch (err) { alert('エラー: ' + err.message); }
+    });
+
+    // ====== 画面8: 通知（管理者のみ） ======
+    async function loadNotify() {
+      const msg = $('#nMsg');
+      msg.className = 'save-msg';
+      try {
+        const s = await apiGet('getNotifySettings');
+        $('#nMailTo').value = s.mailTo || '';
+        $('#nMissingDays').value = s.missingDays;
+        $('#nEnabled').checked = !!s.enabled;
+      } catch (e) {
+        msg.className = 'save-msg over'; msg.textContent = 'エラー: ' + e.message;
+      }
+    }
+    $('#nSave').addEventListener('click', async () => {
+      const msg = $('#nMsg');
+      msg.className = 'save-msg saving'; msg.textContent = '保存しています…';
+      try {
+        // 宛先を先に保存する（未設定のまま有効化するとサーバ側で弾かれるため）
+        await apiPost({ action: 'updateNotifySettings', mailTo: $('#nMailTo').value, missingDays: $('#nMissingDays').value });
+        const s = await apiPost({ action: 'updateNotifySettings', enabled: $('#nEnabled').checked });
+        msg.className = 'save-msg ok';
+        msg.textContent = s.enabled
+          ? `保存しました。毎朝 ${s.mailTo} に、異常がある日だけ通知します。`
+          : '保存しました。日次通知は無効です。';
+        await loadNotify();
+      } catch (e) {
+        msg.className = 'save-msg over';
+        msg.innerHTML = 'エラー: ' + esc(e.message).replace(/\n/g, '<br>');
+        await loadNotify();
+      }
+    });
+    $('#nTest').addEventListener('click', async () => {
+      const msg = $('#nMsg');
+      if (!$('#nMailTo').value.trim()) { msg.className = 'save-msg over'; msg.textContent = '宛先メールを入力してください'; return; }
+      msg.className = 'save-msg saving'; msg.textContent = '送信しています…';
+      try {
+        await apiPost({ action: 'updateNotifySettings', mailTo: $('#nMailTo').value });
+        const r = await apiPost({ action: 'sendTestNotification' });
+        msg.className = 'save-msg ok'; msg.textContent = `テスト送信しました: ${r.to.join(', ')}`;
+      } catch (e) {
+        msg.className = 'save-msg over';
+        msg.innerHTML = 'エラー: ' + esc(e.message).replace(/\n/g, '<br>');
+      }
+    });
+
+    // ====== 画面7: 操作ログ（管理者のみ） ======
+    async function loadAudit() {
+      $('#aList').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const rows = await apiGet('getAuditLog', { limit: 300 });
+        if (!rows.length) { $('#aList').innerHTML = '<div class="loading">記録はまだありません。</div>'; return; }
+        $('#aList').innerHTML = `<table><thead><tr><th>日時</th><th>操作者</th><th>操作</th><th>対象</th><th>内容</th></tr></thead><tbody>${
+          rows.map(r => `<tr>
+            <td>${esc(r.at)}</td><td>${esc(r.by)}</td><td>${esc(r.action)}</td><td>${esc(r.target)}</td>
+            <td><span class="audit-detail">${esc(r.detail)}</span></td>
+          </tr>`).join('')
+        }</tbody></table>`;
+      } catch (e) { $('#aList').innerHTML = `<div class="loading">エラー: ${esc(e.message)}</div>`; }
+    }
+    $('#aRefresh').addEventListener('click', loadAudit);
+
+    // ====== ログイン ======
+    function showLogin(message) {
+      $('#app').classList.remove('ready');
+      $('#loginWrap').classList.add('show');
+      const err = $('#loginErr');
+      if (message) { err.className = 'login-err show'; err.textContent = message; }
+      else { err.className = 'login-err'; err.textContent = ''; }
+      $('#loginKey').value = '';
+    }
+    function hideLogin() {
+      $('#loginWrap').classList.remove('show');
+      $('#app').classList.add('ready');
+    }
+    $('#loginShow').addEventListener('change', (e) => {
+      $('#loginKey').type = e.target.checked ? 'text' : 'password';
+    });
+    async function doLogin() {
+      const btn = $('#loginBtn');
+      const userId = $('#loginId').value.trim();
+      const accessKey = $('#loginKey').value.trim().toUpperCase();
+      if (!userId || !accessKey) { showLogin('ユーザーIDとアクセスキーを入力してください'); return; }
+      btn.disabled = true; btn.textContent = 'ログイン中…';
+      try {
+        // login だけはトークン無しで直接叩く（apiPost は失効時に再帰的にここへ戻るため）。
+        // データを書き換えないので、通信障害のときは読み取りと同じく自動で再試行してよい。
+        const json = await withRetry_('login', async () => {
+          const res = await fetchLimited_(API_URL, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'login', tenantId: TENANT_ID, userId, accessKey })
+          });
+          return readJson_(res);
+        });
+        if (!json.ok) throw new Error(json.error || 'ログインできませんでした');
+        saveSession(json.data);
+        hideLogin();
+        await boot();
+      } catch (e) {
+        showLogin(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'ログイン';
+      }
+    }
+    $('#loginBtn').addEventListener('click', doLogin);
+    $('#loginKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+    $('#loginId').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#loginKey').focus(); });
+    $('#logoutBtn').addEventListener('click', () => {
+      if (!confirm('ログアウトしますか？')) return;
+      clearSession();
+      showLogin();
+    });
+
+    // ====== タイムカード読み取り（docs/SPEC-timecard-reader.md・第1段階） ======
+    // 撮る → サーバが写真を預かる（読み取りはサーバの時間トリガー）→ ここで確認して登録。
+    // 休憩・日付・行の判定は gas/CardCore.gs と同じ関数を下の CC に埋め込んで使う。
+    // CardCore.gs を直したら python3 tools/sync-card-core.py で写す（--check でずれを検出）。
+    const CC = (function () {
+      function toMinutes_(str) { if (str === null || str === undefined) return null; const s = String(str).trim(); if (s === '') return null; const p = s.split(':'); const h = Number(p[0]), m = Number(p[1]); if (!isFinite(h) || !isFinite(m)) return null; return h * 60 + m; }
+      function fromMinutes_(mins) { const sg = mins < 0 ? '-' : ''; const v = Math.abs(Math.round(mins)); return sg + Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); }
+      function toEpochDay_(d) { const p = String(d).trim().split('/'); return Math.floor(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) / 86400000); }
+      function addDaysStr_(d, n) { const dt = new Date((toEpochDay_(d) + n) * 86400000); return dt.getUTCFullYear() + '/' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '/' + String(dt.getUTCDate()).padStart(2, '0'); }
+      /*<card-core>*/
+/**
+ * CardCore.gs — タイムカード読み取りの「計算だけ」の関数（シート・API に触らない）
+ *
+ * 仕様: docs/SPEC-timecard-reader.md（v4）
+ * Node からも読み込んで test/card.test.js で検証する。Core.gs の toMinutes_ などを使う。
+ */
+
+/** 読み取った時刻を "H:MM" にそろえる（"07:01"→"7:01"、"7.01"→"7:01"）。形が違えば ''。 */
+function cardNormTime_(s) {
+  var v = String(s === null || s === undefined ? '' : s).trim().replace(/[：.]/g, ':');
+  var m = v.match(/^0?(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  var h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return '';
+  return h + ':' + m[2];
+}
+
+/**
+ * 休憩の決まり（仕様 3章、12/11 ユーザー決定）。
+ * 1. 外出と戻りが両方あれば昼60分（固定）
+ * 2. 出が 9:00 より前 かつ 退が 10:50 以降 → 午前15分
+ * 3. 出が 9:00 より前 → 退が 16:00 以降で午後15分。それ以外 → 退が 16:01 以降で午後15分
+ * 決めきれない日は review に理由を入れる（休憩は式の値を入れておくが、人が見る）。
+ *
+ * @return {{brkMin:number, brk:string, review:string[]}}
+ */
+function cardCalcBreak_(start, out, back, end) {
+  var s = toMinutes_(cardNormTime_(start)), e = toMinutes_(cardNormTime_(end));
+  var o = cardNormTime_(out), b = cardNormTime_(back);
+  var review = [];
+  if (s === null || e === null) return { brkMin: 0, brk: '', review: review };
+  var brk = 0;
+  var hasLunch = !!(o && b);
+  if (hasLunch) brk += 60;
+  if (!!o !== !!b) review.push(o ? '戻りの打刻なし' : '外出の打刻なし');
+  var early = s < 9 * 60;
+  if (early && e >= 10 * 60 + 50) brk += 15;
+  if (early ? e >= 16 * 60 : e >= 16 * 60 + 1) brk += 15;
+  if (!o && !b && e - s > 6 * 60) review.push('6時間を超えるのに昼の打刻なし');
+  return { brkMin: brk, brk: brk ? fromMinutes_(brk) : '', review: review };
+}
+
+/**
+ * カードの面と「◯月分」と受付日から、そのカードの行が何年何月の日かを決める（仕様 7章）。
+ * - 「月分」は月だけを信用し、年は受付日に一番近いその月（ちょうど6か月ずれは過去側）
+ * - 表（front_1_15）＝その月、裏（back_16_31）＝前の月
+ * - 月分が読めなければ受付日から推定（estimated=true）
+ *
+ * @param {string} side 'front_1_15' | 'back_16_31' | その他
+ * @param {string} periodLabel 例 "8年12月分"
+ * @param {string} received 受付日 "yyyy/MM/dd"
+ * @return {{y:number, m:number, estimated:boolean}|null} 行の日が属する年月。面が不明なら null
+ */
+function cardResolvePeriod_(side, periodLabel, received) {
+  if (side !== 'front_1_15' && side !== 'back_16_31') return null;
+  var rp = String(received).split('/');
+  var ry = Number(rp[0]), rm = Number(rp[1]), rd = Number(rp[2]);
+  var mm = String(periodLabel || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .match(/(\d{1,2})\s*月/);
+  var pm = mm ? Number(mm[1]) : 0;
+  var estimated = false;
+  var py; // 「月分」の年
+  if (pm >= 1 && pm <= 12) {
+    // 受付月との差を -6〜+5 に収める（ちょうど6か月は過去側）
+    var diff = pm - rm;
+    if (diff > 5) diff -= 12;
+    if (diff < -6) diff += 12;
+    var idx = ry * 12 + (rm - 1) + diff;
+    py = Math.floor(idx / 12); pm = idx % 12 + 1;
+  } else {
+    // 15日締め：受付日が16日以降なら「翌月分」のカードを使っている
+    estimated = true;
+    var idx2 = ry * 12 + (rm - 1) + (rd >= 16 ? 1 : 0);
+    py = Math.floor(idx2 / 12); pm = idx2 % 12 + 1;
+  }
+  if (side === 'front_1_15') return { y: py, m: pm, estimated: estimated };
+  var prev = py * 12 + (pm - 1) - 1;
+  return { y: Math.floor(prev / 12), m: prev % 12 + 1, estimated: estimated };
+}
+
+/** 年月日 → "yyyy/MM/dd"。存在しない日（11/31 など）は null。 */
+function cardDayDate_(y, m, d) {
+  if (!(d >= 1 && d <= 31)) return null;
+  var dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1) return null;
+  return y + '/' + String(m).padStart(2, '0') + '/' + String(d).padStart(2, '0');
+}
+
+/** 面と日付が合っているか（表は1〜15、裏は16〜31）。 */
+function cardSideMatches_(side, day) {
+  if (side === 'front_1_15') return day >= 1 && day <= 15;
+  if (side === 'back_16_31') return day >= 16 && day <= 31;
+  return false;
+}
+
+/** 名前ラベルの比較用（全角半角・大文字小文字・空白をそろえる）。 */
+function cardNameKey_(s) {
+  var v = String(s || '');
+  if (v.normalize) v = v.normalize('NFKC');
+  return v.replace(/[\s_＿・]/g, '').toUpperCase();
+}
+
+/**
+ * 1行の状態とチェックの既定（仕様 4.2 の表）。
+ *
+ * @param {Object} r   {start,out,back,end, confidence:'high'|'low', handwritten:boolean, note}
+ * @param {Object} ctx {date:"yyyy/MM/dd"|null, today:"yyyy/MM/dd", sideOk:boolean,
+ *                      existing:[{start,end,brk}] その人・その日の有効な記録}
+ * @return {{state:string, label:string, checkable:boolean, checked:boolean, brk:string, review:string[]}}
+ *   state: ok / review / working / noEnd / registered / diff / invalid
+ */
+function cardRowState_(r, ctx) {
+  var start = cardNormTime_(r.start), end = cardNormTime_(r.end);
+  var bk = cardCalcBreak_(r.start, r.out, r.back, r.end);
+  var review = bk.review.slice();
+  if (r.confidence === 'low') review.unshift('AIが要確認' + (r.note ? '：' + r.note : ''));
+  else if (r.handwritten) review.unshift('手書き・貼り紙あり' + (r.note ? '：' + r.note : ''));
+  var out = function (state, label, checkable, checked) {
+    return { state: state, label: label, checkable: checkable, checked: checked, brk: bk.brk, review: review };
+  };
+  if (!ctx.date) return out('invalid', '存在しない日', false, false);
+  if (!ctx.sideOk) return out('invalid', '面と日付が合わない', false, false);
+  if (toEpochDay_(ctx.date) > toEpochDay_(ctx.today)) return out('invalid', '今日より後の日', false, false);
+  var ex = ctx.existing || [];
+  if (ex.length) {
+    var same = ex.some(function (x) { return cardNormTime_(x.start) === start && cardNormTime_(x.end) === end; });
+    if (same) return out('registered', '登録済み', false, false);
+    var x0 = ex[0];
+    return out('diff', '登録済みと違う：アプリ ' + (x0.start || '-') + '〜' + (x0.end || '-') + '／カード ' + (start || '-') + '〜' + (end || '-'), false, false);
+  }
+  if (start && !end) {
+    if (ctx.date === ctx.today) return out('working', '勤務中', false, false);
+    return out('noEnd', '退勤の打刻なし', true, false);
+  }
+  if (!start && end) return out('noEnd', '出勤の打刻なし', true, false);
+  if (!start && !end) return out('invalid', '打刻なし', false, false);
+  if (review.length) return out('review', '要確認', true, false);
+  return out('ok', '', true, true);
+}
+
+/**
+ * カード全体の警告（仕様 4.2）。
+ * @param {Object[]} dated 行ごとの {date, start, end}
+ * @param {string} received 受付日
+ * @return {string[]}
+ */
+function cardWarnings_(side, rows, period, received) {
+  var w = [];
+  if (!period) { w.push('表か裏か読めませんでした。面を選んでください'); return w; }
+  // 裏面にはもともと「◯月分」の字が無いので、推定しても警告にしない（年月の欄に推定と出す）
+  if (period.estimated && side !== 'back_16_31') w.push('「◯月分」が読めないので、受付日から月を推定しました');
+  var bad = rows.filter(function (r) { return !cardSideMatches_(side, r.day); });
+  if (bad.length) w.push('面と日付が合いません（' + bad.map(function (r) { return r.day + '日'; }).join('、') + '）。面を確かめてください');
+  // 受付日を含む直近4日（受付日〜3日前）に行が1つも無ければ、面の撮り間違い・撮り忘れを疑う。
+  // 週に数日だけの勤務や、休み明けの朝に撮る場合で毎回出ないよう、前日・当日だけでは見ない。
+  var from = toEpochDay_(received) - 3, to = toEpochDay_(received);
+  var has = rows.some(function (r) {
+    var d = cardDayDate_(period.y, period.m, r.day);
+    return d && toEpochDay_(d) >= from && toEpochDay_(d) <= to;
+  });
+  if (!has) w.push('直近4日の打刻の行がありません（表裏の撮り間違いか、撮り忘れ）');
+  return w;
+}
+      /*</card-core>*/
+      return { cardNormTime_, cardCalcBreak_, cardResolvePeriod_, cardDayDate_, cardSideMatches_, cardNameKey_, cardRowState_, cardWarnings_, toMinutes_, fromMinutes_ };
+    })();
+
+    let CARD_INFO = { enabled: false };   // getBoot の card
+    let CARD_Q = null;                    // getCardQueue の結果
+    const CARD_EDIT = {};                 // cardId → 画面で直した値 {staffId, side, ym, showDone, rows:{day:{start,out,back,end,brk,checked,skip,reviewed}}}
+    const CARD_PHOTOS = {};               // cardId → 一覧用の小さい画像（一度取ったら作り直しても出し続ける）
+    const CARD_FULL = {};                 // cardId → 原寸（拡大のときだけ使う）
+    function cardSmall(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const r = Math.min(1, 700 / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+    const CARD_UPLOADS = [];              // 送る写真 {id, b64, hash, thumb, warn, status, msg}
+    let CARD_POLL = 0, CARD_POLL_TIMER = null, CARD_LOADING = false, CARD_RELOAD = false, CARD_POLL_STOPPED = false;
+    const WD = ['日', '月', '火', '水', '木', '金', '土'];
+    const SKIP_REASONS = ['休み', '打刻漏れ（本人に確認中）', '重複', '名簿外', 'アプリの値が正しい', 'その他（書く）'];
+    // 前の写真の「登録しない」を次の写真に引き継ぐ理由（本人確認中などは、打刻がそろえば登録したいので引き継がない）
+    const CARD_KEEP_REASONS = ['休み', '重複', '名簿外', 'アプリの値が正しい'];
+    const LUNCH_REASONS = ['戻りの打刻なし', '外出の打刻なし', '6時間を超えるのに昼の打刻なし'];
+    // カードの操作は二重に登録されない作りなので、通信が不安定なときは「もう一度押す」でよい
+    const CARD_RETRY_MSG = 'Googleとの通信が不安定で、結果を確かめられませんでした。もう一度押してください（二重には登録されません）。';
+    const cardErr = (e) => (e && e.message === SAVE_UNKNOWN_MSG) ? CARD_RETRY_MSG : (e && e.message) || String(e);
+
+    function cardApplyBoot(info) {
+      CARD_INFO = info || { enabled: false };
+      const show = !!(CARD_INFO.enabled && CARD_INFO.allowed);
+      $('#navCard').style.display = show ? '' : 'none';
+      cardSetCount(show ? (CARD_INFO.pending || 0) : 0);
+      $('#uCardPerm').style.display = CARD_INFO.enabled && isAdmin() ? '' : 'none';
+    }
+    // 未処理の枚数。スマホでは「その他」の中に隠れるので、その他にも出す
+    function cardSetCount(n) {
+      $('#navCardCount').textContent = n ? `（${n}）` : '';
+      $('#navMore').textContent = n ? `その他（${n}）` : 'その他';
+    }
+    // ダッシュボードの人ごとの印（未処理のカード・カード未着）
+    function cardMarkHtml(staffId) {
+      const m = CARD_INFO.marks && CARD_INFO.marks[staffId];
+      if (!m) return '';
+      let h = '';
+      if (m.pending) h += `<span class="badge card-mark">カード未処理 ${m.pending}</span>`;
+      if (m.noCardDays === null) h += '<span class="badge card-mark">カード未着</span>';
+      else if (m.noCardDays >= 2) h += `<span class="badge card-mark">カード未着 ${m.noCardDays}日</span>`;
+      return h;
+    }
+
+    // ---- 写真の準備（縮小は1回だけ。そのデータのハッシュで二重送信を見分ける） ----
+    function cardLoadImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { resolve(img); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('写真を開けませんでした')); };
+        img.src = url;
+      });
+    }
+    async function cardSha256Hex(bytes) {
+      const d = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    // 暗さ・ブレの目安（送るのは止めない）
+    function cardQuality(img) {
+      const W = 240, H = Math.round(240 * img.naturalHeight / img.naturalWidth) || 320;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+      const px = g.getImageData(0, 0, W, H).data;
+      const gray = new Float32Array(W * H);
+      let sum = 0;
+      for (let i = 0; i < W * H; i++) { const v = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; gray[i] = v; sum += v; }
+      const mean = sum / (W * H);
+      let lap = 0, lap2 = 0, n = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        const l = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - W] - gray[i + W];
+        lap += l; lap2 += l * l; n++;
+      }
+      const varLap = lap2 / n - (lap / n) * (lap / n);
+      const warn = [];
+      if (mean < 70) warn.push('暗いです');
+      if (varLap < 40) warn.push('ブレているかもしれません');
+      return warn;
+    }
+    async function cardPrepFile(file) {
+      const img = await cardLoadImage(file);
+      const max = 2000, r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/jpeg', 0.85);
+      const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const t = document.createElement('canvas'); const tr = 160 / Math.max(c.width, c.height);
+      t.width = Math.round(c.width * tr); t.height = Math.round(c.height * tr);
+      t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+      return { b64, hash: await cardSha256Hex(bytes), thumb: t.toDataURL('image/jpeg', 0.7), warn: cardQuality(img) };
+    }
+
+    async function cardAddFiles(files) {
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      if (!(window.crypto && crypto.subtle)) { alert('この端末のブラウザでは写真を送れません（https で開いてください）'); return; }
+      for (const f of list) {
+        const item = { id: Math.random().toString(36).slice(2), status: 'prep', msg: '準備中…' };
+        CARD_UPLOADS.push(item); cardRenderUploads();
+        try { Object.assign(item, await cardPrepFile(f)); item.status = 'ready'; item.msg = ''; }
+        catch (e) { item.status = 'error'; item.msg = e.message; }
+        cardRenderUploads();
+      }
+      await cardSendAll();
+    }
+    // GAS は同じブラウザからの呼び出しを順番に処理するので、1枚ずつ送る
+    let CARD_SENDING = false;
+    async function cardSendAll() {
+      if (CARD_SENDING) return;
+      CARD_SENDING = true;
+      try {
+        for (let it; (it = CARD_UPLOADS.find(x => x.status === 'ready'));) {
+          it.status = 'sending'; it.msg = '送信中…'; cardRenderUploads();
+          try {
+            const r = await apiPost({ action: 'submitCard', imageBase64: it.b64, hash: it.hash });
+            it.status = 'done'; it.b64 = null;
+            it.msg = r.done ? `この写真は ${String(r.doneAt).slice(5, 16)} に処理済みです（一覧には出ません）`
+              : r.duplicate ? '受付済みの写真です（一覧にあります）' : '受け付けました。AIが読み取ります（ふつう1〜2分）';
+            // 受け付けたものは少ししたら一覧から消す（処理済みの案内は読めるよう長めに）
+            setTimeout(() => { const i = CARD_UPLOADS.indexOf(it); if (i >= 0) CARD_UPLOADS.splice(i, 1); cardRenderUploads(); }, r.done ? 15000 : 6000);
+          } catch (e) {
+            it.status = 'failed'; it.msg = e.message === SAVE_UNKNOWN_MSG
+              ? '通信が不安定で、届いたか確かめられませんでした。「もう一度送る」を押してください（同じ写真は二重になりません）'
+              : e.message;
+          }
+          cardRenderUploads();
+        }
+      } finally { CARD_SENDING = false; }
+      if (CARD_UPLOADS.some(it => it.status === 'done')) { CARD_POLL = 0; loadCards(); }
+    }
+    function cardRenderUploads() {
+      $('#cardUploads').innerHTML = CARD_UPLOADS.map(it => `<div class="cu-item ${it.status}">
+          ${it.thumb ? `<img src="${it.thumb}" alt="">` : '<div class="cu-ph"></div>'}
+          <div class="cu-body"><div>${esc(it.msg || '')}</div>
+            ${it.warn && it.warn.length ? `<div class="cu-warn">${esc(it.warn.join('・'))}（読めないときは撮り直してください）</div>` : ''}
+            ${it.status === 'failed' ? '<button class="btn small" data-cu-retry="1">もう一度送る</button>' : ''}
+            ${it.status === 'failed' || it.status === 'error' ? `<button class="btn ghost small" data-cu-drop="${it.id}">やめる</button>` : ''}
+          </div></div>`).join('');
+    }
+    $('#cardUploads').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.cuRetry) { CARD_UPLOADS.forEach(x => { if (x.status === 'failed') x.status = 'ready'; }); cardSendAll(); }
+      if (b.dataset.cuDrop) { const i = CARD_UPLOADS.findIndex(x => x.id === b.dataset.cuDrop); if (i >= 0) CARD_UPLOADS.splice(i, 1); cardRenderUploads(); }
+    });
+    $('#cardCamera').addEventListener('change', (e) => { cardAddFiles(e.target.files); e.target.value = ''; });
+    $('#cardPick').addEventListener('change', (e) => { cardAddFiles(e.target.files); e.target.value = ''; });
+    $('#cardRefresh').addEventListener('click', () => { CARD_POLL = 0; loadCards(); });
+
+    // ---- 一覧 ----
+    // 入力中（カーソルが欄にある）は作り直さない。打ちかけの字とキーボードが消えるため
+    function cardBusy() {
+      const a = document.activeElement;
+      return !!(a && a.closest && a.closest('#cardList') && a.classList && a.classList.contains('cc-t'));
+    }
+    async function loadCards() {
+      if (CARD_LOADING) { CARD_RELOAD = true; return; } // 終わったらもう1回読む（登録直後の古い結果で上書きしない）
+      CARD_LOADING = true;
+      clearTimeout(CARD_POLL_TIMER);
+      if (!CARD_Q) $('#cardList').innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const q = await apiGet('getCardQueue');
+        CARD_Q = q;
+        if (!cardBusy()) renderCards();
+        const waiting = q.cards.some(c => c.status === '待ち' || c.status === '読み取り中');
+        CARD_POLL_STOPPED = false;
+        // 読み取りはサーバの時間トリガー。待ちがあれば、前の呼び出しが返ってから少し待って読み直す（最大4分）
+        if (waiting && $('#card').classList.contains('active')) {
+          if (CARD_POLL < 16) { CARD_POLL++; CARD_POLL_TIMER = setTimeout(loadCards, 15000); }
+          else { CARD_POLL_STOPPED = true; if (!cardBusy()) renderCards(); }
+        }
+      } catch (e) {
+        if (!(e instanceof AuthError)) {
+          if (CARD_Q) $('#cardPollNote').textContent = '最新の一覧を読めませんでした（表示は前の内容です）：' + cardErr(e);
+          else $('#cardList').innerHTML = `<div class="loading ng">${esc(cardErr(e))}</div>`;
+        }
+      } finally {
+        CARD_LOADING = false;
+        if (CARD_RELOAD) { CARD_RELOAD = false; loadCards(); }
+      }
+    }
+    // 入力欄から離れたら、待っていた描き直しをする
+    $('#cardList').addEventListener('focusout', () => setTimeout(() => { if (CARD_Q && !cardBusy()) renderCards(); }, 250));
+
+    // 写真は読み取り済みのカードだけ、1枚ずつ順に取る（GASは同じブラウザの呼び出しを順番に処理する）
+    let CARD_PHOTO_BUSY = false, CARD_IO = null;
+    let CARD_ZOOM_NEXT = null;            // 行の「写真を見る」で取りに行った写真は、取れたら開く
+    const CARD_PHOTO_WANT = {};           // 押されたカード（先読みの2枚以外・失敗の取り直し）
+    async function cardLoadPhotos() {
+      if (CARD_PHOTO_BUSY || !CARD_Q) return;
+      CARD_PHOTO_BUSY = true;
+      try {
+        const want = CARD_Q.cards.filter(c => c.status === '読み取り済み' || c.status === 'エラー')
+          .filter((c, i) => i < 2 || CARD_PHOTO_WANT[c.cardId]);
+        for (const c of want) {
+          if (CARD_PHOTOS[c.cardId] && CARD_PHOTOS[c.cardId] !== 'error') continue;
+          if (CARD_PHOTOS[c.cardId] === 'error' && !CARD_PHOTO_WANT[c.cardId]) continue;
+          delete CARD_PHOTO_WANT[c.cardId];
+          const box0 = $('#ccp-' + c.cardId); if (box0) box0.innerHTML = '<div class="cc-ph-wait">写真を読み込み中…</div>';
+          if (!$('#card').classList.contains('active')) break;
+          try { const full = (await apiGet('getCardPhoto', { cardId: c.cardId })).dataUrl; CARD_FULL[c.cardId] = full; CARD_PHOTOS[c.cardId] = await cardSmall(full); }
+          catch (e) { CARD_PHOTOS[c.cardId] = 'error'; }
+          const box = $('#ccp-' + c.cardId);
+          if (box) box.innerHTML = cardPhotoHtml(c.cardId);
+          if (CARD_ZOOM_NEXT === c.cardId) { CARD_ZOOM_NEXT = null; cardZoom(c.cardId); }
+        }
+      } finally { CARD_PHOTO_BUSY = false; }
+      if (Object.keys(CARD_PHOTO_WANT).length) cardLoadPhotos(); // 取っている間に押された分
+    }
+    function cardPhotoHtml(id) {
+      const p = CARD_PHOTOS[id];
+      if (!p) return CARD_PHOTO_WANT[id] ? '<div class="cc-ph-wait">写真を読み込み中…</div>' : `<button class="btn ghost small" data-cc-photo="${id}">写真を見る</button>`;
+      if (p === 'error') return `<div class="cc-ph-wait">写真を読み込めませんでした</div><button class="btn ghost small" data-cc-photo="${id}">もう一度読み込む</button>`;
+      return `<img src="${p}" alt="カードの写真（上の部分）" data-cc-zoom="${id}"><div class="cc-ph-tip">写真をタップすると大きく見られます</div>`;
+    }
+    // 写真を全画面で見る（拡大して指で動かせる）
+    function cardZoom(id) {
+      const p = CARD_FULL[id] || CARD_PHOTOS[id];
+      if (!p || p === 'error') { CARD_PHOTO_WANT[id] = true; CARD_ZOOM_NEXT = id; cardLoadPhotos(); return; }
+      const ov = document.createElement('div');
+      ov.className = 'cc-zoom';
+      ov.innerHTML = `<button class="btn cc-zoom-close">閉じる</button><button class="btn ghost cc-zoom-size">拡大</button><div class="cc-zoom-body"><img src="${p}" alt=""></div>`;
+      ov.querySelector('.cc-zoom-close').addEventListener('click', () => ov.remove());
+      ov.querySelector('.cc-zoom-size').addEventListener('click', (e) => {
+        const big = ov.classList.toggle('big'); e.target.textContent = big ? '画面に合わせる' : '拡大';
+      });
+      document.body.appendChild(ov);
+    }
+
+    const ymOf = (p) => p ? `${p.y}-${pad2(p.m)}` : '';
+    const cardStaffName = (sid) => (CARD_Q.staff.find(s => s.staffId === sid) || {}).name || sid;
+    function cardView(c) {
+      const ed = CARD_EDIT[c.cardId] || (CARD_EDIT[c.cardId] = { rows: {} });
+      const rd = c.reading;
+      const staffId = ed.staffId !== undefined ? ed.staffId : (c.match.staffId || '');
+      const side = ed.side || (rd.side === 'unknown' ? '' : rd.side);
+      let period = side ? CC.cardResolvePeriod_(side, rd.period_label, c.received) : null;
+      if (ed.ym && period) { const [y, m] = ed.ym.split('-').map(Number); period = { y, m, estimated: false }; }
+      const byDate = (CARD_Q.logsByStaff && CARD_Q.logsByStaff[staffId]) || {};
+      const prevSkips = (CARD_Q.prevSkips && CARD_Q.prevSkips[staffId]) || {};
+      const rows = (rd.rows || []).map(r0 => {
+        const e = ed.rows[r0.day] || (ed.rows[r0.day] = {});
+        const ai = { start: CC.cardNormTime_(r0.start), out: CC.cardNormTime_(r0.out), back: CC.cardNormTime_(r0.back), end: CC.cardNormTime_(r0.end) };
+        const r = {
+          day: r0.day,
+          start: e.start !== undefined ? e.start : ai.start,
+          out: e.out !== undefined ? e.out : ai.out,
+          back: e.back !== undefined ? e.back : ai.back,
+          end: e.end !== undefined ? e.end : ai.end,
+          confidence: r0.confidence, handwritten: r0.handwritten, note: r0.note
+        };
+        const date = period ? CC.cardDayDate_(period.y, period.m, r.day) : null;
+        const handled = date && c.handled[date];
+        const existing = date ? (byDate[date] || []) : [];
+        const st = CC.cardRowState_(r, { date, today: CARD_Q.today, sideOk: CC.cardSideMatches_(side, r.day), existing });
+        // 昼の打刻が欠けている日は、式の休憩をそのまま使わない（人が休憩を入れるまで登録できない）
+        const lunchOnly = st.review.length > 0 && st.review.every(x => LUNCH_REASONS.indexOf(x) >= 0);
+        const needBrk = st.review.some(x => LUNCH_REASONS.indexOf(x) >= 0) && e.brk === undefined;
+        const brk = e.brk !== undefined ? e.brk : (needBrk ? '' : st.brk);
+        // 要確認：「確かめた」を押すか、昼の欠けだけなら休憩を入れれば済む
+        const needReview = st.state === 'review' && !e.reviewed && !(lunchOnly && e.brk !== undefined);
+        const checkable = st.checkable && !needReview && !needBrk;
+        const autoOn = st.state === 'ok' || st.state === 'review';
+        // まだ決めていない日：登録できる日でチェックも理由も無い／違う値・読めない日付で理由が無い
+        const inherit = e.skip === undefined && date && CARD_KEEP_REASONS.indexOf(prevSkips[date]) >= 0 && st.state !== 'ok';
+        const skip = e.skip !== undefined ? e.skip : (inherit ? prevSkips[date] : '');
+        // 「登録しない」にした日（前の写真の分も）は、自分でチェックを入れたときだけ登録する
+        const checked = checkable && (e.checked !== undefined ? e.checked : (autoOn && !skip));
+        const blocking = st.state === 'diff' || (st.state === 'invalid' && st.label !== '打刻なし');
+        const open = !handled && ((st.checkable && !checked) || blocking) && !skip;
+        const jitsu = (r.start && r.end && !needBrk) ? Math.max(0, CC.toMinutes_(r.end) - CC.toMinutes_(r.start) - (CC.toMinutes_(brk) || 0)) : null;
+        const edited = ['start', 'out', 'back', 'end'].filter(k => r[k] !== ai[k]).map(k => `${k}:${ai[k] || '空'}→${r[k] || '空'}`).join(' ');
+        return { r, r0, e, date, handled, st, brk, needBrk, needReview, lunchOnly, inherit, checkable, checked, skip, blocking, open, jitsu, existing, edited };
+      });
+      const warns = !side ? ['表か裏か読めませんでした。「面」を選んでください']
+        : period ? CC.cardWarnings_(side, rd.rows || [], period, c.received) : ['年月を決められませんでした。「年月」を入れてください'];
+      if (!staffId) warns.unshift(c.match.how === 'ambiguous' ? `名簿に同じ名前が2人います：${c.match.label}。「人」を選んでください` : `名簿にない名前：${c.match.label || '（読めない）'}。「人」を選ぶか、このカードを捨ててください`);
+      if (staffId && CARD_Q.cards.filter(x => x.cardId !== c.cardId && x.reading && (CARD_EDIT[x.cardId] && CARD_EDIT[x.cardId].staffId !== undefined ? CARD_EDIT[x.cardId].staffId : x.match.staffId) === staffId).length) {
+        warns.push('同じ人の未処理のカードがもう1枚あります（撮り直しなら古い方を捨ててください）');
+      }
+      (CARD_Q.dupes || []).forEach(d => {
+        if (d.cards.some(x => x.cardId === c.cardId)) {
+          const [date, s, e] = d.key.split('|');
+          warns.push(`${date.slice(5)} ${s}〜${e} が別の人のカードにもあります（取り違えでないか確かめてください）`);
+        }
+      });
+      return { ed, staffId, side, period, rows, warns };
+    }
+
+    function renderCards() {
+      const q = CARD_Q;
+      // カード未着
+      const late = q.arrivals.filter(a => a.days === null || a.days >= 2);
+      const ago = (a) => !a.last ? 'まだ無し' : a.days === 0 ? '今日' : `${esc(a.last.slice(5))}（${a.days}日前）`;
+      $('#cardArrivals').innerHTML = `<details ${late.length ? 'open' : ''}><summary>カード未着 ${late.length}人（最後に受け付けた日）</summary>
+        <div class="ca-list">${q.arrivals.map(a => `<span class="ca ${a.days === null || a.days >= 2 ? 'late' : ''}">${esc(a.name)}：${ago(a)}</span>`).join('')}</div></details>`;
+      const cards = q.cards;
+      cardSetCount(cards.length);
+      $('#cardPollNote').textContent = CARD_POLL_STOPPED ? '自動の確認を止めました。読み取り中のカードは「更新」で確かめてください。' : '';
+      if (!cards.length) { $('#cardList').innerHTML = '<div class="loading">未処理のカードはありません。</div>'; $('#cardBulk').style.display = 'none'; return; }
+      const bulk = cards.filter(cardBulkOk);
+      $('#cardBulk').style.display = bulk.length ? '' : 'none';
+      $('#cardBulk').textContent = `警告のないカードをまとめて登録（${Math.min(bulk.length, 10)}枚${bulk.length > 10 ? '・残りは次の回' : ''}）`;
+      $('#cardList').innerHTML = cards.map(renderCard).join('');
+      // 画面に入ったカードの写真は自動で取る
+      if (typeof IntersectionObserver !== 'undefined') {
+        if (CARD_IO) CARD_IO.disconnect();
+        CARD_IO = new IntersectionObserver((ents) => {
+          let any = false;
+          ents.forEach(en => { const id = en.target.id.slice(4); if (en.isIntersecting && !CARD_PHOTOS[id]) { CARD_PHOTO_WANT[id] = true; any = true; } });
+          if (any) cardLoadPhotos();
+        });
+        document.querySelectorAll('#cardList .cc-photo').forEach(el => CARD_IO.observe(el));
+      }
+      cardLoadPhotos();
+    }
+
+    function staffOptions(sel) {
+      return '<option value="">（人を選ぶ）</option>' + CARD_Q.staff.map(s => `<option value="${escAttr(s.staffId)}" ${s.staffId === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+    }
+    // 受付から3分たっても読み取りが終わらないカードは、自分で読み直せるようにする
+    function cardStuck(c) {
+      const t = c.receivedAt.split(/[\/ :]/).map(Number);
+      const at = new Date(t[0], t[1] - 1, t[2], t[3], t[4]).getTime();
+      return Date.now() - at > 3 * 60000;
+    }
+
+    function renderCard(c) {
+      const head = `<div class="cc-head"><b>${esc(c.receivedAt.slice(5))} 受付</b><span class="hint">（${esc(c.by)}）</span>
+        <span class="cc-status">${esc(c.status)}</span></div>`;
+      const discard = `<button class="btn ghost small cc-discard" data-cc-discard="${c.cardId}">このカードを捨てる</button>`;
+      if (c.status === '待ち' || c.status === '読み取り中') {
+        return `<div class="cc">${head}<div class="loading">AIが読み取り中です。ふつう1〜2分で出ます（この画面は自動で確かめます）。</div>
+          ${cardStuck(c) ? `<button class="btn small" data-cc-retry="${c.cardId}">読み直す</button>` : ''}<div class="cc-foot">${discard}</div></div>`;
+      }
+      const photo = `<div class="cc-photo" id="ccp-${c.cardId}">${cardPhotoHtml(c.cardId)}</div>`;
+      if (c.status === 'エラー' || !c.reading) {
+        return `<div class="cc">${head}${photo}<div class="ng">読み取れませんでした：${esc(c.memo || '')}</div>
+          <button class="btn small" data-cc-retry="${c.cardId}">読み直す</button><div class="cc-foot">${discard}</div></div>`;
+      }
+      const v = cardView(c);
+      const howNote = c.match.how === 'remembered' && v.staffId === c.match.staffId
+        ? `<span class="hint">前に手で選んだ対応（${esc(c.match.label)}）</span> <button class="btn ghost small" data-cc-forget="${c.cardId}">対応を消す</button>` : '';
+      const doneRows = v.rows.filter(x => x.handled || x.st.state === 'registered');
+      const showRows = v.rows.filter(x => (v.ed.showDone || !(x.handled || x.st.state === 'registered')) && (x.date || x.st.state === 'invalid'));
+      const rowsHtml = !v.period ? '' : showRows.map(x => {
+        const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))}（${WD[new Date(x.date.split('/').join('-') + 'T00:00:00').getDay()]}）` : `${x.r.day}日`;
+        const isDone = !!(x.handled || x.st.state === 'registered');
+        const done = x.handled ? `<span class="cc-done">${esc(x.handled.how)}${x.handled.reason ? '：' + esc(x.handled.reason) : ''}</span>` : '';
+        const cls = isDone ? 'handled' : x.st.state;
+        const inp = (k, val) => `<input class="cc-t ${x.e[k] !== undefined ? 'edited' : ''}" data-cc="${c.cardId}" data-day="${x.r.day}" data-k="${k}" value="${escAttr(val === undefined ? (x.r[k] || '') : (val || ''))}" inputmode="decimal" ${isDone ? 'disabled' : ''} ${k === 'brk' && x.needBrk ? 'placeholder="入れる"' : ''}>`;
+        let fix = '';
+        if (x.st.state === 'diff') {
+          fix = x.existing.length === 1
+            ? `<button class="btn small" data-cc-fix="${c.cardId}" data-day="${x.r.day}">カードの値で直す</button>`
+            : '<div>この日は記録が2件あります。直すときは「打刻入力」の画面で直してください。</div>';
+        }
+        const reasons = SKIP_REASONS.slice();
+        if (x.skip && reasons.indexOf(x.skip) < 0) reasons.unshift(x.skip);
+        const skipSel = (!isDone && (x.open || x.skip || (x.st.checkable && !x.checked) || x.blocking))
+          ? `<select class="cc-skip" data-cc="${c.cardId}" data-day="${x.r.day}"><option value="">登録しない理由</option>${reasons.map(s => `<option ${x.skip === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>` : '';
+        const prevNote = !x.e.skip && x.skip ? '<div class="hint">前の写真で「登録しない」にした日です</div>' : '';
+        const msgs = [];
+        if (!isDone) {
+          if (x.st.label) msgs.push(esc(x.st.label));
+          x.st.review.forEach(m => msgs.push(esc(m)));
+          if (x.needBrk) msgs.push('<b>昼休みを取ったか確かめて、休憩を入れてください（昼1時間＋15分休憩なら 1:15 など）</b>');
+        }
+        return `<tr class="${cls}">
+          <td class="c-chk"><input type="checkbox" class="cc-chk" data-cc="${c.cardId}" data-day="${x.r.day}" ${x.checked && !isDone ? 'checked' : ''} ${x.checkable && !isDone ? '' : 'disabled'}></td>
+          <td class="c-date">${d}</td><td data-l="出">${inp('start')}</td><td data-l="外出">${inp('out')}</td><td data-l="戻り">${inp('back')}</td><td data-l="退">${inp('end')}</td>
+          <td data-l="休憩">${inp('brk', x.brk)}</td>
+          <td class="c-jitsu">${x.jitsu === null ? '' : '実働 ' + CC.fromMinutes_(x.jitsu)}</td>
+          <td class="cc-why c-why">${done}${msgs.join('<br>')}
+            ${!isDone && (x.needReview || x.needBrk) ? `<button class="btn ghost small" data-cc-zoom="${c.cardId}">写真を見る</button>` : ''}${!isDone && x.needReview && !x.lunchOnly ? `<button class="btn small" data-cc-ok="${c.cardId}" data-day="${x.r.day}">写真と同じ（登録する）</button>` : ''}${fix}${skipSel}${prevNote}</td>
+        </tr>`;
+      }).join('');
+      const fold = doneRows.length
+        ? `<button class="btn ghost small" data-cc-done="${c.cardId}">${v.ed.showDone ? '登録済みの日を隠す' : `登録済み・処理済み ${doneRows.length}日を表示`}</button>` : '';
+      const sideOpts = (v.side ? '' : '<option value="" selected>（面を選ぶ）</option>')
+        + `<option value="front_1_15" ${v.side === 'front_1_15' ? 'selected' : ''}>表（1〜15日）</option><option value="back_16_31" ${v.side === 'back_16_31' ? 'selected' : ''}>裏（16〜31日）</option>`;
+      return `<div class="cc">${head}${photo}
+        <div class="cc-meta">
+          <label>人 <select data-cc-staff="${c.cardId}">${staffOptions(v.staffId)}</select></label> ${howNote}
+          <label>面 <select data-cc-side="${c.cardId}">${sideOpts}</select></label>
+          <label>年月 <input type="month" data-cc-ym="${c.cardId}" value="${ymOf(v.period)}" ${v.period ? '' : 'disabled'}></label>${v.period && v.period.estimated ? '<span class="hint">（受付日から推定）</span>' : ''}
+          <span class="hint">カードの字：${esc(c.reading.name_label || '—')}／${esc(c.reading.period_label || '月分なし')}</span>
+        </div>
+        ${v.warns.length ? `<div class="cc-warn">${v.warns.map(esc).join('<br>')}</div>` : ''}
+        <div class="hint">時刻は 715・1602 のように数字だけでも入れられます。休憩は 15・75 のように分でも入れられます（休憩なしは 0）。</div>
+        ${v.period ? `<div class="table-wrap"><table class="cc-table"><thead><tr><th></th><th>日付</th><th>出</th><th>外出</th><th>戻り</th><th>退</th><th>休憩</th><th>実働</th><th>状態</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : ''}
+        ${fold}
+        <div class="cc-foot"><button class="btn" data-cc-reg="${c.cardId}">チェックした日を登録</button>${discard}</div>
+        <div class="save-msg" id="ccm-${c.cardId}"></div>
+      </div>`;
+    }
+
+    function cardById(id) { return CARD_Q.cards.find(c => c.cardId === id); }
+
+    // まとめて登録できるカード：人が決まっていて、警告が無く、残りの行が全部「白」でチェック済み
+    function cardBulkOk(c) {
+      if (c.status !== '読み取り済み' || !c.reading) return false;
+      const v = cardView(c);
+      if (!v.staffId || !v.period || v.warns.length) return false;
+      if (v.rows.some(x => x.inherit)) return false; // 引き継いだ「登録しない」は人が見て決める
+      const todo = v.rows.filter(x => !x.handled && !x.skip && x.st.state !== 'registered' && x.st.state !== 'working' && !(x.st.state === 'invalid' && x.st.label === '打刻なし'));
+      return todo.length > 0 && todo.every(x => x.st.state === 'ok' && x.checked && !x.edited);
+    }
+
+    function cardPayload(c) {
+      const v = cardView(c);
+      const rows = [], skips = [], missing = [];
+      let left = 0;
+      v.rows.forEach(x => {
+        if (x.handled || x.st.state === 'registered') return;
+        if (x.checkable && x.checked) {
+          if (!x.r.start || !x.r.end) missing.push(x.date.slice(5));
+          rows.push({ date: x.date, start: x.r.start, end: x.r.end, brk: x.brk, brkAuto: x.st.brk, edited: x.edited });
+        } else if (x.skip) skips.push({ date: x.date || ('日付なし' + x.r.day + '日'), reason: x.skip });
+        else if (x.open) left++;
+      });
+      const remember = (c.match.how === 'none' || c.match.how === 'ambiguous') && v.staffId && c.match.label ? c.match.label : '';
+      return { v, missing, left, body: { action: 'registerCardRows', cardId: c.cardId, staffId: v.staffId, rows, skips, complete: left === 0, rememberLabel: remember } };
+    }
+
+    async function cardRegister(id) {
+      const c = cardById(id); if (!c) return;
+      const p = cardPayload(c);
+      const msg = $('#ccm-' + id);
+      const say = (t, ng) => { msg.textContent = t; msg.className = 'save-msg' + (ng ? ' ng' : ''); };
+      if (!p.v.staffId) return say('「人」を選んでください', true);
+      if (!p.v.period) return say('「面」と「年月」を決めてください', true);
+      if (p.missing.length) return say(`出か退が空の日があります：${p.missing.join('、')}（空欄に時刻を入れてください）`, true);
+      const head = `${cardStaffName(p.v.staffId)}／${p.v.period.y}年${p.v.period.m}月（${p.v.side === 'back_16_31' ? '裏' : '表'}）`;
+      if (!p.body.rows.length && !p.body.skips.length) {
+        if (p.left) return say('チェックした日も「登録しない理由」もありません', true);
+        // 全部登録済み・処理済みのカード（撮り直し・手入力済み）は、確認済みにして閉じる
+        if (!confirm(`${head}\nこのカードに新しく登録する日はありません。確認済みにして一覧から外しますか？`)) return;
+        try { await apiPost({ action: 'skipCardRows', cardId: id, staffId: p.v.staffId, skips: [], complete: true }); delete CARD_EDIT[id]; say('確認済みにしました'); await loadCards(); }
+        catch (e) { say(cardErr(e), true); }
+        return;
+      }
+      const lines = p.body.rows.map(r => `${r.date.slice(5)}  ${r.start}〜${r.end}  休憩 ${r.brk || 'なし'}`);
+      const skipLines = p.body.skips.map(s => `${s.date.indexOf('/') > 0 ? s.date.slice(5) : s.date}  登録しない（${s.reason}）`);
+      const tail = p.left ? `\n\nチェックも理由も無い日が ${p.left} 行あるので、このカードは一覧に残ります。` : '';
+      const warn = p.v.warns.length ? `\n\n⚠ ${p.v.warns.join('\n⚠ ')}` : '';
+      if (!confirm(`${head}\n\n${lines.concat(skipLines).join('\n')}${warn}${tail}\n\nこの内容で登録しますか？`)) return;
+      say('登録中…');
+      try {
+        const r = await apiPost(p.body);
+        say(r.already || (r.added === 0 && r.same) ? '前回の登録が済んでいました（二重にはなっていません）'
+          : `登録しました（新しく ${r.added} 日${r.same ? '・登録済み ' + r.same + ' 日' : ''}）`);
+        delete CARD_EDIT[id];
+        await loadCards();
+      } catch (e) { say(cardErr(e), true); }
+    }
+
+    $('#cardBulk').addEventListener('click', async () => {
+      const list = CARD_Q.cards.filter(cardBulkOk).slice(0, 10);
+      if (!list.length) return;
+      const lines = list.map(c => { const p = cardPayload(c); return `${cardStaffName(p.v.staffId)}（${c.receivedAt.slice(5)}受付）：${p.body.rows.map(r => r.date.slice(5)).join('、')}`; });
+      const days = list.reduce((n, c) => n + cardPayload(c).body.rows.length, 0);
+      if (!confirm(`${list.length}枚・${days}日分を登録します。\n\n${lines.join('\n')}`)) return;
+      const ng = [];
+      for (const c of list) {
+        try { await apiPost(cardPayload(c).body); delete CARD_EDIT[c.cardId]; }
+        catch (e) { ng.push(`${cardStaffName(cardPayload(c).v.staffId)}：${cardErr(e)}`); }
+      }
+      if (ng.length) alert('登録できなかったカード（一覧に残っています）\n\n' + ng.join('\n'));
+      await loadCards();
+    });
+
+    // 入力の形："7:15" "7.15"（iPhoneの数字キーには「.」がある）"715" "1602"。休憩は "15" "75"（分）も可
+    function cardParseInput(k, v) {
+      if (v === '') return '';
+      if (k === 'brk' && /^\d{1,2}$/.test(v)) return CC.fromMinutes_(Number(v));
+      if (/^\d{3,4}$/.test(v)) return CC.cardNormTime_(v.slice(0, -2) + ':' + v.slice(-2));
+      return CC.cardNormTime_(v);
+    }
+
+    $('#cardList').addEventListener('change', (e) => {
+      const t = e.target;
+      const id = t.dataset.cc || t.dataset.ccStaff || t.dataset.ccSide || t.dataset.ccYm;
+      if (!id || !CARD_EDIT[id]) return;
+      const ed = CARD_EDIT[id];
+      if (t.dataset.ccStaff !== undefined) ed.staffId = t.value;
+      else if (t.dataset.ccSide !== undefined) { ed.side = t.value; delete ed.ym; }
+      else if (t.dataset.ccYm !== undefined) { if (t.value) ed.ym = t.value; }
+      else {
+        const row = ed.rows[t.dataset.day] || (ed.rows[t.dataset.day] = {});
+        if (t.classList.contains('cc-chk')) { row.checked = t.checked; if (t.checked) row.skip = ''; }
+        else if (t.classList.contains('cc-skip')) {
+          let v = t.value;
+          if (v === 'その他（書く）') {
+            const w = prompt('登録しない理由を書いてください');
+            if (!(w && w.trim())) { renderCards(); return; }
+            v = 'その他：' + w.trim().slice(0, 60);
+          }
+          row.skip = v;
+          if (v) row.checked = false;
+        } else if (t.classList.contains('cc-t')) {
+          const k = t.dataset.k, v = t.value.trim();
+          const norm = cardParseInput(k, v);
+          // 形が違うときは何も変えずに描き直す（画面と登録される値を食い違わせない）
+          if (v !== '' && !norm) { alert('時刻は 7:15 か 715 のように入れてください' + (k === 'brk' ? '（休憩は 15 や 75 のように分でも可）' : '')); t.value = row[k] !== undefined ? row[k] : t.defaultValue; return; }
+          row[k] = norm;
+          t.value = norm;
+          // 次の欄に移っている間は描き直さない（キーボードが閉じるため）。欄から離れたら focusout で描き直す
+          setTimeout(() => { if (!cardBusy()) renderCards(); }, 250); // すぐ押したボタンが差し替わって空振りしないよう少し待つ
+          return;
+        }
+      }
+      renderCards();
+    });
+
+    $('#cardList').addEventListener('click', async (e) => {
+      const z = e.target.closest('[data-cc-zoom]');
+      if (z) return cardZoom(z.dataset.ccZoom);
+      const b = e.target.closest('button'); if (!b) return;
+      const d = b.dataset;
+      if (d.ccReg) return cardRegister(d.ccReg);
+      if (d.ccPhoto) { CARD_PHOTO_WANT[d.ccPhoto] = true; $('#ccp-' + d.ccPhoto).innerHTML = '<div class="cc-ph-wait">写真を読み込み中…</div>'; cardLoadPhotos(); return; }
+      if (d.ccOk) { const ed = CARD_EDIT[d.ccOk]; (ed.rows[d.day] = ed.rows[d.day] || {}).reviewed = true; delete ed.rows[d.day].checked; renderCards(); return; }
+      if (d.ccDone) { CARD_EDIT[d.ccDone].showDone = !CARD_EDIT[d.ccDone].showDone; renderCards(); return; }
+      if (d.ccDiscard) {
+        const reason = prompt('このカードを捨てます（写真と記録は残ります）。理由を書いてください（例：撮り直した、別の人のカード）');
+        if (reason === null) return;
+        try { await apiPost({ action: 'discardCard', cardId: d.ccDiscard, reason }); delete CARD_EDIT[d.ccDiscard]; await loadCards(); }
+        catch (err) { alert(cardErr(err)); }
+        return;
+      }
+      if (d.ccRetry) {
+        try { await apiPost({ action: 'retryCard', cardId: d.ccRetry }); CARD_POLL = 0; await loadCards(); } catch (err) { alert(cardErr(err)); }
+        return;
+      }
+      if (d.ccForget) {
+        const c = cardById(d.ccForget);
+        if (!confirm(`「${c.match.label}」を前に選んだ人に結びつける対応を消します。よろしいですか？`)) return;
+        try { await apiPost({ action: 'forgetCardName', label: c.match.label }); CARD_EDIT[d.ccForget].staffId = ''; await loadCards(); } catch (err) { alert(cardErr(err)); }
+        return;
+      }
+      if (d.ccFix) {
+        const c = cardById(d.ccFix); const v = cardView(c);
+        const x = v.rows.find(y => String(y.r.day) === d.day);
+        const old = x.existing[0];
+        if (!x.r.start || !x.r.end) { alert('カードの出と退がそろっていないので直せません'); return; }
+        if (!confirm(`${cardStaffName(v.staffId)} の ${x.date} の記録を直します。\nアプリ：${old.start}〜${old.end}（休憩 ${old.brk || 'なし'}）\nカード：${x.r.start}〜${x.r.end}（休憩 ${x.brk || 'なし'}）`)) return;
+        try { await apiPost({ action: 'updateLog', logId: old.logId, start: x.r.start, end: x.r.end, brk: x.brk }); await loadCards(); }
+        catch (err) { alert(cardErr(err)); }
+      }
+    });
+
+    // ---- ユーザー画面：カード読み取りの権限（管理者のみ） ----
+    async function loadCardPerm() {
+      if (!(CARD_INFO.enabled && isAdmin())) return;
+      const box = $('#uCardPermList');
+      box.innerHTML = '<div class="loading">読み込み中…</div>';
+      try {
+        const r = await apiGet('getCardPermission');
+        box.innerHTML = r.users.length
+          ? r.users.map(u => `<label class="cp"><input type="checkbox" value="${escAttr(u.userId)}" ${u.allowed ? 'checked' : ''}> ${esc(u.name)}（${esc(u.userId)}）${u.active ? '' : '・停止中'}</label>`).join('')
+          : '<div class="hint">入力担当者がいません（管理者は常に使えます）。</div>';
+      } catch (e) { box.innerHTML = `<div class="ng">${esc(e.message)}</div>`; }
+    }
+    $('#uCardPermSave').addEventListener('click', async () => {
+      const ids = $$('#uCardPermList input:checked').map(i => i.value);
+      try { await apiPost({ action: 'setCardPermission', userIds: ids }); $('#uCardPermMsg').textContent = '保存しました'; }
+      catch (e) { $('#uCardPermMsg').textContent = cardErr(e); }
+    });
+
+    // ====== 初期化 ======
+    // ログイン済みならデータを読む。トークンが失効していれば apiGet 側が
+    // authRequired を検知して自動でログイン画面へ戻す。
+    async function boot() {
+      // 複数社を扱うため、どの会社にログインしているかを常に見える場所に出す
+      $('#whoName').textContent = SESSION
+        ? (SESSION.tenantName ? SESSION.tenantName + ' / ' + SESSION.name : SESSION.name)
+        : '—';
+      if (API_NAME !== 'prod') $('#whoName').textContent = '【テスト環境】' + $('#whoName').textContent;
+      $('#navUsers').style.display = isAdmin() ? '' : 'none';
+      $('#navAudit').style.display = isAdmin() ? '' : 'none';
+      $('#navNotify').style.display = isAdmin() ? '' : 'none';
+      // GASは1本あたり1〜30秒かかる（Google側の都合）。しかも同じブラウザのセッションから
+      // /exec を2本同時に投げると、Google側が直列に実行する。fetchは並列でも待ち時間は足し算になり
+      // （何もしないpingでも実測 3秒＋22秒）、25秒の打ち切りに当たって起動ごと失敗していた。
+      // なので起動は1往復にする。getBoot がスタッフ一覧とダッシュボードを1回の実行で返す。
+      // 記録一覧(getLogs)は「打刻入力」タブを開いたときに読む。起動時には見えていない画面なので、
+      // ここに置くと最初の表示を1本分まるごと遅らせるだけになる。
+      const today = dateInputToApi($('#dashToday').value) || todayApi();
+      // 前回の結果があれば先に出す（裏で最新を取りに行き、届いたら差し替える）
+      DASH_SHOWING = false;
+      const cached = dashCacheLoad(today);
+      if (cached) {
+        try {
+          cardApplyBoot(cached.data.card);
+          applyStaff(cached.data.staff);
+          renderDashboard(cached.data.dashboard);
+          const t = new Date(cached.savedAt);
+          dashStale(`最新を読み込み中…（表示は ${t.getHours()}:${pad2(t.getMinutes())} 時点の内容です）`);
+        } catch (e) { console.error(e); DASH_SHOWING = false; dashCacheClear(); }
+      }
+      if (!DASH_SHOWING) dashWaiting();
+      STAFF_READY = apiGet('getBoot', { today }, dashRetrying).then((d) => {
+        cardApplyBoot(d.card);
+        applyStaff(d.staff);
+        renderDashboard(d.dashboard);
+        dashStale('');
+        dashCacheSave(d);
+      });
+      try { await STAFF_READY; }
+      catch (e) {
+        if (!(e instanceof AuthError)) console.error(e);
+        // 認証切れは showLogin が出るので、その裏にボタンを積まない
+        if (!(e instanceof AuthError)) dashFailed(e.message);
+      }
+    }
+
+    (async function init() {
+     try {
+      $('#dashToday').value = apiToDateInput(todayApi());
+      $('#inDate').value = apiToDateInput(todayApi());
+      $('#detFrom').value = '2026-05-16';
+      $('#detTo').value = '2026-06-15';
+      $('#dashRefresh').addEventListener('click', loadDashboard);
+      initShift();
+      renderTimeBoxes();
+      // URLのテナントを表示（サーバに問い合わせないので顧客名は漏れない）
+      $('#loginTenant').textContent = TENANT_ID ? `接続先: ${TENANT_ID}` : '';
+
+      loadSession();
+      // 別テナントのURLを開いたら、前のセッションは破棄してログインし直す
+      if (SESSION && TENANT_ID && SESSION.tenantId && SESSION.tenantId !== TENANT_ID) {
+        clearSession();
+      }
+      $('#bootFail').style.display = 'none';   // ここまで来たら画面は出せる
+      if (SESSION) { hideLogin(); await boot(); }
+      else { showLogin(); }
+     } catch (e) {
+      // 古い端末で未対応の書き方に当たった場合など。真っ白のまま放置せず理由を出す。
+      console.error(e);
+      const box = $('#bootFail');
+      box.style.display = '';
+      box.innerHTML = '<div>画面を開けませんでした。</div>'
+        + '<div style="margin-top:14px;line-height:1.8">お使いのiPad（ブラウザ）が古い可能性があります。'
+        + '<br>' + esc(e && e.message ? e.message : String(e)) + '</div>';
+     }
+    })();
+  </script>
+</body>
+</html>
