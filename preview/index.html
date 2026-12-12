@@ -173,6 +173,9 @@
     .cc-table tr.working td, .cc-table tr.noEnd td { background: #f3f4f6; }
     .cc-why { font-size: 13px; min-width: 140px; }
     .cc-why .btn { margin: 4px 4px 0 0; }
+    .cc-why .cc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .cc-why .cc-acts .btn { margin: 4px 0 0 0; }
+    .cc-why .cc-acts select { margin-top: 4px; }
     .cc-done { font-weight: 700; }
     .cc-foot { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
     .cp { display: block; padding: 6px 0; }
@@ -2695,7 +2698,14 @@ function cardRowState_(r, ctx) {
   var ex = ctx.existing || [];
   if (ex.length) {
     var same = ex.some(function (x) { return cardNormTime_(x.start) === start && cardNormTime_(x.end) === end; });
-    if (same) return out('registered', '登録済み', false, false);
+    if (same) {
+      var sameX = ex.filter(function (x) { return cardNormTime_(x.start) === start && cardNormTime_(x.end) === end; })[0];
+      // 画面で休憩を入れた日は、その値で比べる（入れたのに赤が消えない、を防ぐ）
+      var cardBrkMin = (ctx.brk !== undefined && ctx.brk !== null) ? (toMinutes_(cardNormTime_(ctx.brk)) || 0) : bk.brkMin;
+      var brkOk = (toMinutes_(sameX.brk) || 0) === cardBrkMin;
+      if (brkOk || bk.review.length) return out('registered', '登録済み', false, false);
+      return out('diff', '休憩が違う：アプリ 休憩 ' + (sameX.brk || 'なし') + '／カードの決まり 休憩 ' + (bk.brk || 'なし'), false, false);
+    }
     var x0 = ex[0];
     return out('diff', '登録済みと違う：アプリ ' + (x0.start || '-') + '〜' + (x0.end || '-') + '／カード ' + (start || '-') + '〜' + (end || '-'), false, false);
   }
@@ -2729,7 +2739,7 @@ function cardWarnings_(side, rows, period, received) {
     var d = cardDayDate_(period.y, period.m, r.day);
     return d && toEpochDay_(d) >= from && toEpochDay_(d) <= to;
   });
-  if (!has) w.push('直近4日の打刻の行がありません（表裏の撮り間違いか、撮り忘れ）');
+  if (!has) w.push('直近4日の打刻の行がありません。表裏を撮り間違えたなら撮り直してください（古いカードをわざと撮ったなら、このまま確かめて登録できます）');
   return w;
 }
       /*</card-core>*/
@@ -2952,7 +2962,8 @@ function cardWarnings_(side, rows, period, received) {
         const want = CARD_Q.cards.filter(c => c.status === '読み取り済み' || c.status === 'エラー')
           .filter((c, i) => i < 2 || CARD_PHOTO_WANT[c.cardId]);
         for (const c of want) {
-          if (CARD_PHOTOS[c.cardId] && CARD_PHOTOS[c.cardId] !== 'error') continue;
+          // 取り終わった写真の印も消す（残すと、最後の「押された分」で自分を呼び続けて止まらなくなる）
+          if (CARD_PHOTOS[c.cardId] && CARD_PHOTOS[c.cardId] !== 'error') { delete CARD_PHOTO_WANT[c.cardId]; continue; }
           if (CARD_PHOTOS[c.cardId] === 'error' && !CARD_PHOTO_WANT[c.cardId]) continue;
           delete CARD_PHOTO_WANT[c.cardId];
           const box0 = $('#ccp-' + c.cardId); if (box0) box0.innerHTML = '<div class="cc-ph-wait">写真を読み込み中…</div>';
@@ -2964,7 +2975,10 @@ function cardWarnings_(side, rows, period, received) {
           if (CARD_ZOOM_NEXT === c.cardId) { CARD_ZOOM_NEXT = null; cardZoom(c.cardId); }
         }
       } finally { CARD_PHOTO_BUSY = false; }
-      if (Object.keys(CARD_PHOTO_WANT).length) cardLoadPhotos(); // 取っている間に押された分
+      // 取っている間に押された分。もう一覧に無い・写真の無い状態のカードの印は捨てる
+      const ok = new Set(CARD_Q.cards.filter(c => c.status === '読み取り済み' || c.status === 'エラー').map(c => c.cardId));
+      Object.keys(CARD_PHOTO_WANT).forEach(id => { if (!ok.has(id)) delete CARD_PHOTO_WANT[id]; });
+      if (Object.keys(CARD_PHOTO_WANT).length && $('#card').classList.contains('active')) setTimeout(cardLoadPhotos, 0);
     }
     function cardPhotoHtml(id) {
       const p = CARD_PHOTOS[id];
@@ -3011,7 +3025,7 @@ function cardWarnings_(side, rows, period, received) {
         const date = period ? CC.cardDayDate_(period.y, period.m, r.day) : null;
         const handled = date && c.handled[date];
         const existing = date ? (byDate[date] || []) : [];
-        const st = CC.cardRowState_(r, { date, today: CARD_Q.today, sideOk: CC.cardSideMatches_(side, r.day), existing });
+        const st = CC.cardRowState_(r, { date, today: CARD_Q.today, sideOk: CC.cardSideMatches_(side, r.day), existing, brk: e.brk });
         // 昼の打刻が欠けている日は、式の休憩をそのまま使わない（人が休憩を入れるまで登録できない）
         const lunchOnly = st.review.length > 0 && st.review.every(x => LUNCH_REASONS.indexOf(x) >= 0);
         const needBrk = st.review.some(x => LUNCH_REASONS.indexOf(x) >= 0) && e.brk === undefined;
@@ -3029,8 +3043,16 @@ function cardWarnings_(side, rows, period, received) {
         const open = !handled && ((st.checkable && !checked) || blocking) && !skip;
         const jitsu = (r.start && r.end && !needBrk) ? Math.max(0, CC.toMinutes_(r.end) - CC.toMinutes_(r.start) - (CC.toMinutes_(brk) || 0)) : null;
         const edited = ['start', 'out', 'back', 'end'].filter(k => r[k] !== ai[k]).map(k => `${k}:${ai[k] || '空'}→${r[k] || '空'}`).join(' ');
-        return { r, r0, e, date, handled, st, brk, needBrk, needReview, lunchOnly, inherit, checkable, checked, skip, blocking, open, jitsu, existing, edited };
+        // 違う値の日でも、AIが自信のない値なら「カードの値で直す」の前に写真で確かめてもらう
+        const needOkForFix = st.state === 'diff' && st.review.length > 0 && !e.reviewed && !lunchOnly;
+        return { r, r0, e, date, handled, st, brk, needBrk, needReview, needOkForFix, lunchOnly, inherit, checkable, checked, skip, blocking, open, jitsu, existing, edited };
       });
+      const unread = (rd.unread || []).map(String).filter(Boolean);
+      const notCard = !(rd.rows || []).length && unread.length > 0;
+      if (notCard) {
+        return { ed, staffId, side, period, rows, unread, notCard,
+          warns: ['カードとして読めませんでした（AIのメモ：' + unread.join(' ') + '）。カードを撮り直して送るか、このカードを捨ててください'] };
+      }
       const warns = !side ? ['表か裏か読めませんでした。「面」を選んでください']
         : period ? CC.cardWarnings_(side, rd.rows || [], period, c.received) : ['年月を決められませんでした。「年月」を入れてください'];
       if (!staffId) warns.unshift(c.match.how === 'ambiguous' ? `名簿に同じ名前が2人います：${c.match.label}。「人」を選んでください` : `名簿にない名前：${c.match.label || '（読めない）'}。「人」を選ぶか、このカードを捨ててください`);
@@ -3043,16 +3065,21 @@ function cardWarnings_(side, rows, period, received) {
           warns.push(`${date.slice(5)} ${s}〜${e} が別の人のカードにもあります（取り違えでないか確かめてください）`);
         }
       });
-      return { ed, staffId, side, period, rows, warns };
+      return { ed, staffId, side, period, rows, unread, notCard, warns };
     }
 
     function renderCards() {
       const q = CARD_Q;
       // カード未着
-      const late = q.arrivals.filter(a => a.days === null || a.days >= 2);
-      const ago = (a) => !a.last ? 'まだ無し' : a.days === 0 ? '今日' : `${esc(a.last.slice(5))}（${a.days}日前）`;
-      $('#cardArrivals').innerHTML = `<details ${late.length ? 'open' : ''}><summary>カード未着 ${late.length}人（最後に受け付けた日）</summary>
-        <div class="ca-list">${q.arrivals.map(a => `<span class="ca ${a.days === null || a.days >= 2 ? 'late' : ''}">${esc(a.name)}：${ago(a)}</span>`).join('')}</div></details>`;
+      const late = q.arrivals.filter(a => a.days !== null && a.days >= 2).sort((a, b) => b.days - a.days);
+      const never = q.arrivals.filter(a => a.days === null);
+      const recent = q.arrivals.filter(a => a.days !== null && a.days < 2);
+      const ago = (a) => a.days === 0 ? '今日' : `${esc(a.last.slice(5))}（${a.days}日前）`;
+      const sum = [late.length ? `2日以上届いていない ${late.length}人` : '', never.length ? `一度も届いていない ${never.length}人` : ''].filter(Boolean).join('・') || 'みんな届いています';
+      $('#cardArrivals').innerHTML = `<details><summary>カードの届き具合：${sum}</summary>
+        ${late.length ? `<div class="ca-list">${late.map(a => `<span class="ca late">${esc(a.name)}：${ago(a)}</span>`).join('')}</div>` : ''}
+        ${never.length ? `<div class="ca-list"><span class="hint">一度も届いていない（${never.length}人）：</span>${never.map(a => `<span class="ca">${esc(a.name)}</span>`).join('')}</div>` : ''}
+        ${recent.length ? `<div class="ca-list"><span class="hint">届いている：</span>${recent.map(a => `<span class="ca">${esc(a.name)}：${ago(a)}</span>`).join('')}</div>` : ''}</details>`;
       const cards = q.cards;
       cardSetCount(cards.length);
       $('#cardPollNote').textContent = CARD_POLL_STOPPED ? '自動の確認を止めました。読み取り中のカードは「更新」で確かめてください。' : '';
@@ -3107,11 +3134,11 @@ function cardWarnings_(side, rows, period, received) {
         const isDone = !!(x.handled || x.st.state === 'registered');
         const done = x.handled ? `<span class="cc-done">${esc(x.handled.how)}${x.handled.reason ? '：' + esc(x.handled.reason) : ''}</span>` : '';
         const cls = isDone ? 'handled' : x.st.state;
-        const inp = (k, val) => `<input class="cc-t ${x.e[k] !== undefined ? 'edited' : ''}" data-cc="${c.cardId}" data-day="${x.r.day}" data-k="${k}" value="${escAttr(val === undefined ? (x.r[k] || '') : (val || ''))}" inputmode="decimal" ${isDone ? 'disabled' : ''} ${k === 'brk' && x.needBrk ? 'placeholder="入れる"' : ''}>`;
+        const inp = (k, val) => `<input class="cc-t ${x.e[k] !== undefined ? 'edited' : ''}" data-cc="${c.cardId}" data-day="${x.r.day}" data-k="${k}" value="${escAttr(val === undefined ? (x.r[k] || '') : (val || ''))}" inputmode="decimal" ${isDone ? 'disabled' : ''} ${k === 'brk' ? (x.needBrk ? 'placeholder="入れる"' : 'placeholder="なし"') : ''}>`;
         let fix = '';
         if (x.st.state === 'diff') {
           fix = x.existing.length === 1
-            ? `<button class="btn small" data-cc-fix="${c.cardId}" data-day="${x.r.day}">カードの値で直す</button>`
+            ? `<button class="btn ${x.needOkForFix ? 'ghost ' : ''}small" data-cc-fix="${c.cardId}" data-day="${x.r.day}">カードの値で直す</button>`
             : '<div>この日は記録が2件あります。直すときは「打刻入力」の画面で直してください。</div>';
         }
         const reasons = SKIP_REASONS.slice();
@@ -3124,14 +3151,19 @@ function cardWarnings_(side, rows, period, received) {
           if (x.st.label) msgs.push(esc(x.st.label));
           x.st.review.forEach(m => msgs.push(esc(m)));
           if (x.needBrk) msgs.push('<b>昼休みを取ったか確かめて、休憩を入れてください（昼1時間＋15分休憩なら 1:15 など）</b>');
+          if (x.needReview) msgs.push('写真で確かめて「写真と同じだった」を押すと、チェックを入れられます');
+          if (x.st.state === 'review' && x.e.reviewed) msgs.push('<b>写真と同じと確かめました（チェックが入りました）</b>');
+          if (x.st.state === 'noEnd') msgs.push('本人に確かめて「退」に時刻を入れるか、「登録しない理由」を選んでください');
+          if (x.st.state === 'diff') msgs.push(x.st.label.indexOf('休憩が違う') === 0
+            ? '休憩はカードの決まり（外出・戻りの昼60分、午前・午後の15分）で計算した値です。どちらが正しいか決めて、「カードの値で直す」か、登録しない理由で「アプリの値が正しい」を選んでください（休憩の欄を直すこともできます）'
+            : '写真でどちらが正しいか確かめて、「カードの値で直す」か、登録しない理由で「アプリの値が正しい」を選んでください');
         }
         return `<tr class="${cls}">
           <td class="c-chk"><input type="checkbox" class="cc-chk" data-cc="${c.cardId}" data-day="${x.r.day}" ${x.checked && !isDone ? 'checked' : ''} ${x.checkable && !isDone ? '' : 'disabled'}></td>
           <td class="c-date">${d}</td><td data-l="出">${inp('start')}</td><td data-l="外出">${inp('out')}</td><td data-l="戻り">${inp('back')}</td><td data-l="退">${inp('end')}</td>
           <td data-l="休憩">${inp('brk', x.brk)}</td>
           <td class="c-jitsu">${x.jitsu === null ? '' : '実働 ' + CC.fromMinutes_(x.jitsu)}</td>
-          <td class="cc-why c-why">${done}${msgs.join('<br>')}
-            ${!isDone && (x.needReview || x.needBrk) ? `<button class="btn ghost small" data-cc-zoom="${c.cardId}">写真を見る</button>` : ''}${!isDone && x.needReview && !x.lunchOnly ? `<button class="btn small" data-cc-ok="${c.cardId}" data-day="${x.r.day}">写真と同じ（登録する）</button>` : ''}${fix}${skipSel}${prevNote}</td>
+          <td class="cc-why c-why">${done}<div class="cc-msg">${msgs.join('<br>')}</div><div class="cc-acts">${!isDone && (x.needReview || x.needBrk) ? `<button class="btn ghost small" data-cc-zoom="${c.cardId}">写真を見る</button>` : ''}${!isDone && x.needReview && !x.lunchOnly ? `<button class="btn small" data-cc-ok="${c.cardId}" data-day="${x.r.day}">写真と同じだった（チェックを入れる）</button>` : ''}${!isDone && x.needOkForFix ? `<button class="btn ghost small" data-cc-zoom="${c.cardId}">写真を見る</button><button class="btn small" data-cc-ok="${c.cardId}" data-day="${x.r.day}">カードの値は写真と同じだった</button>` : ''}${fix}${skipSel}</div>${prevNote}</td>
         </tr>`;
       }).join('');
       const fold = doneRows.length
@@ -3146,10 +3178,11 @@ function cardWarnings_(side, rows, period, received) {
           <span class="hint">カードの字：${esc(c.reading.name_label || '—')}／${esc(c.reading.period_label || '月分なし')}</span>
         </div>
         ${v.warns.length ? `<div class="cc-warn">${v.warns.map(esc).join('<br>')}</div>` : ''}
-        <div class="hint">時刻は 715・1602 のように数字だけでも入れられます。休憩は 15・75 のように分でも入れられます（休憩なしは 0）。</div>
+        ${!v.notCard && v.unread.length ? `<div class="hint">AIが読めなかった所：${v.unread.map(esc).join('／')}</div>` : ''}
+        ${v.notCard ? '' : `<div class="hint">時刻は 715・1602 のように数字だけでも入れられます。休憩は 15・75 のように分でも入れられます（休憩なしは 0）。</div>`}
         ${v.period ? `<div class="table-wrap"><table class="cc-table"><thead><tr><th></th><th>日付</th><th>出</th><th>外出</th><th>戻り</th><th>退</th><th>休憩</th><th>実働</th><th>状態</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : ''}
         ${fold}
-        <div class="cc-foot"><button class="btn" data-cc-reg="${c.cardId}">チェックした日を登録</button>${discard}</div>
+        <div class="cc-foot">${v.notCard ? '<span></span>' : `<button class="btn" data-cc-reg="${c.cardId}">チェックした日を登録</button>`}${discard}</div>
         <div class="save-msg" id="ccm-${c.cardId}"></div>
       </div>`;
     }
@@ -3303,7 +3336,9 @@ function cardWarnings_(side, rows, period, received) {
         const x = v.rows.find(y => String(y.r.day) === d.day);
         const old = x.existing[0];
         if (!x.r.start || !x.r.end) { alert('カードの出と退がそろっていないので直せません'); return; }
-        if (!confirm(`${cardStaffName(v.staffId)} の ${x.date} の記録を直します。\nアプリ：${old.start}〜${old.end}（休憩 ${old.brk || 'なし'}）\nカード：${x.r.start}〜${x.r.end}（休憩 ${x.brk || 'なし'}）`)) return;
+        if (x.needOkForFix) { alert('この日はAIが自信のない所があります。先に写真で確かめて「カードの値は写真と同じだった」を押してから直してください'); return; }
+        if (x.needBrk) { alert('昼の打刻が欠けています。先に休憩を入れてから直してください'); return; }
+        if (!confirm(`${cardStaffName(v.staffId)} の ${x.date} の記録を直します。\nアプリ：${old.start}〜${old.end}（休憩 ${old.brk || 'なし'}）\nカード：${x.r.start}〜${x.r.end}（休憩 ${x.brk || 'なし'}）\n\nアプリの記録をカードの値で直しますか？（元の記録は履歴に残ります）`)) return;
         try { await apiPost({ action: 'updateLog', logId: old.logId, start: x.r.start, end: x.r.end, brk: x.brk }); await loadCards(); }
         catch (err) { alert(cardErr(err)); }
       }
