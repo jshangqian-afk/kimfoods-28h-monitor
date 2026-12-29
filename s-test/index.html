@@ -55,11 +55,11 @@ input[type=time]{font:inherit;font-size:28px;font-weight:700;width:100%;min-heig
 @media(prefers-reduced-motion:reduce){.full{animation:none;display:none}}
 button{transition:transform .08s,filter .08s}button:active:not(:disabled){transform:scale(.96);filter:brightness(.9)}
 #busy{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,0);animation:bzb .15s .15s forwards}
-#busy .bx{background:var(--bg);color:var(--ink);border-radius:20px;padding:26px 20px;width:100%;max-width:360px;text-align:center;opacity:0;animation:bzx .15s .15s forwards}
+#busy .bx{background:var(--bg);color:var(--ink);border-radius:20px;box-shadow:0 0 0 2px var(--line),0 8px 30px rgba(0,0,0,.3);padding:26px 20px;width:100%;max-width:360px;text-align:center;opacity:0;animation:bzx .15s .15s forwards}
 #busy.now,#busy.now .bx{animation-delay:0s}
 #busy .sp{width:52px;height:52px;margin:0 auto;border:6px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:spin .8s linear infinite}
 #busy p{margin:14px 0 0;font-weight:700}#busy .nx{font-size:20px;line-height:1.4;background:var(--warn);border-radius:12px;padding:12px 14px}
-@keyframes bzb{to{background:rgba(0,0,0,.4)}}@keyframes bzx{to{opacity:1}}@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bzb{to{background:rgba(0,0,0,.55)}}@keyframes bzx{to{opacity:1}}@keyframes spin{to{transform:rotate(360deg)}}
 
 body{overflow-wrap:anywhere}header{gap:8px}header>div{min-width:0}
 #lg{flex:none;width:auto;min-height:36px;padding:4px 12px;font-size:14px;font-weight:600;border-radius:18px}
